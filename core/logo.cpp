@@ -33,8 +33,8 @@ bool makeLogo(const uint8_t *rgba, int w, int h, Logo &out) {
       out.px[i] = a ? rgb((int)(r / a), (int)(g / a), (int)(b / a)) : 0;
     }
   }
-  uint32_t h = mixBytes(mixBytes(23, out.px, sizeof out.px), out.alpha, sizeof out.alpha);
-  out.hash = h ? h : 1;
+  uint32_t lh = mixBytes(mixBytes(23, out.px, sizeof out.px), out.alpha, sizeof out.alpha);
+  out.hash = lh ? lh : 1;
   return true;
 }
 
