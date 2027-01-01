@@ -915,11 +915,14 @@ TEST(clock_cache_and_translucent_outline) {
     for (int x = 178; x <= 181; x++) {
       const Color before = no_clk[(size_t)y * SCREEN_W + x];
       const Color after = with_clk[(size_t)y * SCREEN_W + x];
+      const int r_before = (before >> 11) & 31;
       const int g_before = (before >> 5) & 63;
       const int r_after = (after >> 11) & 31;
       const int g_after = (after >> 5) & 63;
-      // On outline pixels over a bright sweep pixel (g_before >= 50), green should drop to ~half (~25..38), not 0..10.
-      if (g_before >= 50 && r_after <= 12 && g_after >= 25 && g_after <= 38) softened_sweep_px++;
+      // Straight-down AA sweep from CENTRE=179.5 splits ~50/50 across x=179..180 (g_before ~33).
+      // Translucent outline (~50% black) should leave ~half of g_before instead of crushing to 0.
+      if (g_before >= 20 && r_after <= r_before && g_after >= (g_before * 35) / 100 && g_after <= (g_before * 65) / 100)
+        softened_sweep_px++;
     }
   }
   CHECK(softened_sweep_px > 0);
