@@ -54,7 +54,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.8.0"
+#define FW_VERSION "0.8.1"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/jamielovelock/RadarMASH)"
 
@@ -2290,10 +2290,14 @@ static void hFactoryReset() {
 static void hI18n() {
   String lang = server.arg("lang");
   const uint8_t *gz = nullptr; size_t sz = 0;
-  if (!findI18nGz(lang.c_str(), gz, sz)) findI18nGz("en", gz, sz);
+  bool found = findI18nGz(lang.c_str(), gz, sz);
+  if (!found) { lang = "en"; findI18nGz("en", gz, sz); }
   if (!gz || !sz) { server.send(404, "application/json", "{}"); return; }
+  String etag = String("\"" FW_VERSION "-") + lang + "\"";
+  server.sendHeader("ETag", etag);
+  server.sendHeader("Cache-Control", "no-cache");
+  if (server.header("If-None-Match") == etag) { server.send(304, "text/plain", ""); return; }
   server.sendHeader("Content-Encoding", "gzip");
-  server.sendHeader("Cache-Control", "public, max-age=86400");
   server.send_P(200, "application/json; charset=utf-8", (const char *)gz, sz);
 }
 

@@ -187,7 +187,7 @@ function pickInitialLang() {
 }
 async function applyUiLang(code) {
   try {
-    const r = await fetch('/api/i18n?lang=' + encodeURIComponent(code));
+    const r = await fetch('/api/i18n?lang=' + encodeURIComponent(code), {cache: 'no-cache'});
     if (r.ok) uiDict = await r.json();
   } catch (e) {}
   document.documentElement.lang = code;
