@@ -437,4 +437,138 @@ HOT void Canvas::text(int x, int y, const char *s, int scale, Color c) {
 
 void Canvas::textCentred(int cx, int y, const char *s, int scale, Color c) { text(cx - textWidth(s, scale) / 2, y, s, scale, c); }
 
+static inline int scaledTierFor(int target_h) {
+  return target_h <= 12 ? 1 : target_h <= 19 ? 2 : 3;
+}
+static inline int scaleRound(int v, int num, int den) {
+  return v >= 0 ? (v * num + den / 2) / den : -((-v) * num + den / 2) / den;
+}
+static inline int scaledMetric(int v, int target_h, int base_h) {
+  if (v == 0) return 0;
+  int out = scaleRound(v, target_h, base_h);
+  return out == 0 ? (v > 0 ? 1 : -1) : out;
+}
+static inline int classicCellW(int target_h) { int w = (5 * target_h + 4) / 8; return w < 1 ? 1 : w; }
+static inline int classicGap(int target_h) { int g = (target_h + 4) / 8; return g < 1 ? 1 : g; }
+
+static uint32_t textScaledSum(int x, int y, const char *s, int target_h, Color c) {
+  uint32_t h = mixIn(mixIn(mixIn(mixIn(10, c), (uint32_t)x), (uint32_t)y), (uint32_t)(target_h * 256 + active_font));
+  return mixBytes(h, s, strlen(s));
+}
+
+int Canvas::textScaledWidth(const char *s, int target_h) {
+  if (!s || !*s) return 0;
+  if (target_h < 1) target_h = 1;
+  if (target_h > 96) target_h = 96;
+  const int base = scaledTierFor(target_h);
+  const FontFace *f = faceFor(base);
+  if (!f) {
+    const int base_h = 8 * base;
+    if (target_h == base_h) return textWidth(s, base);
+    const int cw = classicCellW(target_h), gap = classicGap(target_h);
+    return (int)strlen(s) * (cw + gap) - gap;
+  }
+  if (target_h == f->height) return textWidth(s, base);
+  int w = 0;
+  for (; *s; s++) w += scaledMetric(glyphFor(f, (unsigned char)*s).advance, target_h, f->height);
+  return w;
+}
+
+static inline int sampleGlyph4(const FontFace *f, const Glyph &g, int sx, int sy) {
+  if (sx < 0) sx = 0; else if (sx >= g.w) sx = g.w - 1;
+  if (sy < 0) sy = 0; else if (sy >= f->height) sy = f->height - 1;
+  const int stride = (g.w + 1) / 2;
+  const uint8_t b = f->data[g.offset + sy * stride + (sx >> 1)];
+  return (sx & 1) ? (b & 15) : (b >> 4);
+}
+
+void Canvas::textScaled(int x, int y, const char *s, int target_h, Color c) {
+  if (!s || !*s) return;
+  if (target_h < 1) target_h = 1;
+  if (target_h > 96) target_h = 96;
+  const int base = scaledTierFor(target_h);
+  const FontFace *f = faceFor(base);
+  if (f) {
+    const int base_h = f->height;
+    if (target_h == base_h) { text(x, y, s, base, c); return; }
+    if (y + target_h <= y0 || y >= y0 + rows) return;
+    if (record || plan) {
+      int left = x, right = x, pen = x;
+      for (const char *p = s; *p; p++) {
+        const Glyph &g = glyphFor(f, (unsigned char)*p);
+        const int gl = scaledMetric(g.left, target_h, base_h);
+        const int gw = g.w ? (scaleRound(g.w, target_h, base_h) < 1 ? 1 : scaleRound(g.w, target_h, base_h)) : 0;
+        if (pen + gl < left) left = pen + gl;
+        if (pen + gl + gw > right) right = pen + gl + gw;
+        pen += scaledMetric(g.advance, target_h, base_h);
+      }
+      if (skip(left, y, right, y + target_h - 1, record ? textScaledSum(x, y, s, target_h, c) : 0)) return;
+    }
+    const int r0 = y < y0 ? y0 - y : 0;
+    const int r1 = y + target_h > y0 + rows ? y0 + rows - y : target_h;
+    int pen = x;
+    for (; *s; s++) {
+      const Glyph &g = glyphFor(f, (unsigned char)*s);
+      const int gw = g.w ? (scaleRound(g.w, target_h, base_h) < 1 ? 1 : scaleRound(g.w, target_h, base_h)) : 0;
+      const int gx = pen + scaledMetric(g.left, target_h, base_h);
+      pen += scaledMetric(g.advance, target_h, base_h);
+      if (!g.w || !gw || gx + gw <= 0 || gx >= SCREEN_W) continue;
+      const int d0 = gx < 0 ? -gx : 0;
+      const int d1 = gx + gw > SCREEN_W ? SCREEN_W - gx : gw;
+      for (int dy = r0; dy < r1; dy++) {
+        int sy_fp = ((2 * dy + 1) * base_h * 128) / target_h - 128;
+        int iy0 = sy_fp < 0 ? 0 : sy_fp >> 8;
+        int fy = sy_fp < 0 ? 0 : sy_fp & 255;
+        if (iy0 >= base_h - 1) { iy0 = base_h - 1; fy = 0; }
+        const int iy1 = fy ? iy0 + 1 : iy0;
+        uint16_t *out = row(y + dy) + gx;
+        for (int dx = d0; dx < d1; dx++) {
+          int sx_fp = ((2 * dx + 1) * g.w * 128) / gw - 128;
+          int ix0 = sx_fp < 0 ? 0 : sx_fp >> 8;
+          int fx = sx_fp < 0 ? 0 : sx_fp & 255;
+          if (ix0 >= g.w - 1) { ix0 = g.w - 1; fx = 0; }
+          const int ix1 = fx ? ix0 + 1 : ix0;
+          const int a00 = sampleGlyph4(f, g, ix0, iy0);
+          const int a10 = fx ? sampleGlyph4(f, g, ix1, iy0) : a00;
+          const int a01 = fy ? sampleGlyph4(f, g, ix0, iy1) : a00;
+          const int a11 = (fx && fy) ? sampleGlyph4(f, g, ix1, iy1) : (fx ? a10 : a01);
+          const uint32_t top = (uint32_t)(a00 * (256 - fx) + a10 * fx);
+          const uint32_t bot = (uint32_t)(a01 * (256 - fx) + a11 * fx);
+          const int alpha = (int)(((top * (uint32_t)(256 - fy) + bot * (uint32_t)fy) * 17u) >> 16);
+          if (alpha <= 0) continue;
+          out[dx] = alpha >= 255 ? c : mix(out[dx], c, alpha);
+        }
+      }
+    }
+    return;
+  }
+  const int base_h = 8 * base;
+  if (target_h == base_h) { text(x, y, s, base, c); return; }
+  if (y + target_h <= y0 || y >= y0 + rows) return;
+  const int cw = classicCellW(target_h), gap = classicGap(target_h), step = cw + gap;
+  const int total_w = (int)strlen(s) * step - gap;
+  if ((record || plan) && skip(x, y, x + total_w, y + target_h - 1, record ? textScaledSum(x, y, s, target_h, c) : 0)) return;
+  const int r0 = y < y0 ? y0 - y : 0;
+  const int r1 = y + target_h > y0 + rows ? y0 + rows - y : target_h;
+  for (; *s; s++, x += step) {
+    if (x + cw <= 0 || x >= SCREEN_W) continue;
+    const uint8_t *g = FONT5X7 + (uint8_t)*s * 5;
+    for (int dy = r0; dy < r1; dy++) {
+      const int bit = (dy * 8) / target_h;
+      const uint8_t mask = (uint8_t)(1 << bit);
+      if (!((g[0] | g[1] | g[2] | g[3] | g[4]) & mask)) continue;
+      uint16_t *r = row(y + dy);
+      for (int dx = 0; dx < cw; dx++) {
+        const int px = x + dx;
+        if (px < 0 || px >= SCREEN_W) continue;
+        if (g[(dx * 5) / cw] & mask) r[px] = c;
+      }
+    }
+  }
+}
+
+void Canvas::textScaledCentred(int cx, int y, const char *s, int target_h, Color c) {
+  textScaled(cx - textScaledWidth(s, target_h) / 2, y, s, target_h, c);
+}
+
 }  // namespace rm

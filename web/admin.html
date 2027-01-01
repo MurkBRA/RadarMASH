@@ -562,12 +562,9 @@
               <span class="sw-box"><input type="checkbox" data-k="clock"><span class="sw-track"></span></span>
             </label>
           </div>
-          <label class="field">Tamanho
-            <select data-k="clock_size" data-num id="clksize">
-              <option value="1">Pequeno</option>
-              <option value="2">Normal (padrão)</option>
-              <option value="3">Grande</option>
-            </select>
+          <label class="field">
+            <span class="field-head"><span>Tamanho (10–40 px)</span><b id="clksizelbl">16 px</b></span>
+            <input type="range" min="10" max="40" step="1" id="clksize" data-k="clock_size">
           </label>
           <label class="field">Estilo
             <select data-k="clock_style" data-num id="clkstyle">
@@ -746,7 +743,7 @@
             <option value="alert">alert (look | home | test)</option>
             <option value="select">select (indicativo)</option>
             <option value="refresh_s">refresh_s (1–300)</option>
-            <option value="clock_size">clock_size (1–3)</option>
+            <option value="clock_size">clock_size (10–40 px)</option>
             <option value="clock_x">clock_x (0–359)</option>
             <option value="clock_y">clock_y (0–359)</option>
             <option value="clock_style">clock_style (0=fundo | 1=sem | 2=contorno)</option>
@@ -1316,12 +1313,14 @@ async function send(change) {
 }
 
 function renderClockPreview() {
-  const sz = Math.max(1, Math.min(3, Number($('#clksize').value) || 2));
+  const rawSz = Number($('#clksize').value);
+  const sz = Math.max(10, Math.min(40, Math.round(rawSz === 1 ? 10 : rawSz === 2 ? 16 : rawSz === 3 ? 24 : (rawSz || 16))));
   const st = Number($('#clkstyle').value) || 0;
   const cx = Math.max(0, Math.min(359, Math.round(Number($('#clkx').value) || 180)));
   const cy = Math.max(0, Math.min(359, Math.round(Number($('#clky').value) || 312)));
   const fg = $('#clkfg').value || '#8cffbe';
   const bg = $('#clkbg').value || '#000e08';
+  $('#clksizelbl').textContent = sz + ' px';
   $('#clkxlbl').textContent = cx;
   $('#clkylbl').textContent = cy;
   $('#clkfghex').textContent = fg;
@@ -1331,7 +1330,7 @@ function renderClockPreview() {
   el.hidden = cfg.clock === false;
   el.style.left = (cx / 2) + 'px';
   el.style.top = (cy / 2) + 'px';
-  el.style.fontSize = (sz === 1 ? 6 : sz === 2 ? 9.5 : 13) + 'px';
+  el.style.fontSize = (sz / 2) + 'px';
   el.style.color = fg;
   if (st === 0) {
     el.style.background = bg + 'cc';
@@ -1433,7 +1432,7 @@ function build() {
     $('#clkx').value = String(x); $('#clky').value = String(y);
     renderClockPreview(); send({clock_x: x, clock_y: y});
   };
-  $('#clkreset').onclick = () => send({clock: true, clock_size: 2, clock_x: 180, clock_y: 312, clock_style: 0, clock_color: '#8cffbe', clock_bg_color: '#000e08'});
+  $('#clkreset').onclick = () => send({clock: true, clock_size: 16, clock_x: 180, clock_y: 312, clock_style: 0, clock_color: '#8cffbe', clock_bg_color: '#000e08'});
   {
     const prev = $('#clkprev');
     let drag = false;

@@ -171,7 +171,14 @@ bool configFromJson(const char *text, size_t len, Config &c) {
   getBool(root, "verify_certs", c.verify_certs);
   getBool(root, "utc_auto", c.utc_auto);
   if (getNum(root, "utc_offset_min", -720, 840, d)) c.utc_offset_min = (int16_t)d;
-  if (getNum(root, "clock_size", 1, 3, d)) c.set.clock_size = (uint8_t)d;
+  if (getNum(root, "clock_size", 1, 40, d)) {
+    int sz = (int)d;
+    if (sz == 1) sz = 10;
+    else if (sz == 2) sz = 16;
+    else if (sz == 3) sz = 24;
+    else if (sz < 10) sz = 10;
+    c.set.clock_size = (uint8_t)sz;
+  }
   if (getNum(root, "clock_x", 0, 359, d)) c.set.clock_x = (int16_t)d;
   if (getNum(root, "clock_y", 0, 359, d)) c.set.clock_y = (int16_t)d;
   if (getNum(root, "clock_style", 0, 2, d)) c.set.clock_style = (uint8_t)d;

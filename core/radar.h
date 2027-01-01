@@ -89,7 +89,7 @@ struct Settings {
   bool logos = true;          // airline logo in the tag box, when a logo source has been set
   bool map = true;            // map underlay, when one has been loaded
   bool clock = true;          // the time of day on the scope, once the time is known
-  uint8_t clock_size = 2;     // 1 small, 2 normal, 3 large
+  uint8_t clock_size = 16;    // text height in px (10..40); legacy 1/2/3 map to 10/16/24
   int16_t clock_x = 180;      // horizontal centre pixel (0..359)
   int16_t clock_y = 312;      // top pixel y (0..359)
   uint8_t clock_style = 0;    // 0 backing box, 1 transparent, 2 text outline
