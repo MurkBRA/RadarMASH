@@ -438,7 +438,7 @@ static int serve(int port) {
         char esc[80]; jsonEscape(fake_wifi_ssid.c_str(), esc, sizeof esc);
         bool pending = time(nullptr) - fake_wifi_at < 3;
         std::string st = fake_wifi_ssid.empty() ? "idle" : pending ? "joining" : fake_wifi_ok ? "joined" : "failed";
-        respondText(fd, std::string("{\"state\":\"") + st + "\",\"ssid\":\"" + esc + "\",\"ip\":\"192.168.1.77\",\"kept\":\"Swamp 4077\"}", "application/json");
+        respondText(fd, std::string("{\"state\":\"") + st + "\",\"ssid\":\"" + esc + "\",\"ip\":\"192.0.2.77\",\"kept\":\"Swamp 4077\"}", "application/json");
       }
       else if (path == "/") respond(fd, "text/html", PAGE, sizeof PAGE - 1);
       else respondText(fd, "not found", "text/plain", 404);

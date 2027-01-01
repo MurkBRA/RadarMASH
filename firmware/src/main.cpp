@@ -54,9 +54,9 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.7.0-murk.8"
+#define FW_VERSION "0.8.0"
 // Map and data servers ask programs to say who they are and where to find them.
-#define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
+#define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/jamielovelock/RadarMASH)"
 
 extern "C" bool verifyRollbackLater() { return true; }   // stop the Arduino core confirming the image for us
 
@@ -1157,7 +1157,7 @@ static void updateRainViewer() {
 static bool otaCheckRemote() {
   if (WiFi.status() != WL_CONNECTED) { snprintf(ota_check_status, sizeof ota_check_status, "offline"); return false; }
   String body;
-  if (!httpsGet("https://api.github.com/repos/MurkBRA/RadarMASH/releases/latest", body)) {
+  if (!httpsGet("https://api.github.com/repos/jamielovelock/RadarMASH/releases/latest", body)) {
     snprintf(ota_check_status, sizeof ota_check_status, "error");
     return false;
   }
@@ -1436,7 +1436,7 @@ static void feedTask(void *) {
 }
 
 // ---- Wi-Fi ----
-// The hotspot's own address. Not the usual 192.168.4.1: Android can take a private address in answer to its sign-in check
+// The hotspot's own address. Not a typical private router address: Android can take a private address in answer to its sign-in check
 // to mean "no internet", and then the setup page never pops up. 192.0.2.0/24 is reserved for documentation (RFC 5737), so
 // it does not count as private there and is nobody's real address either.
 #define AP_IP "192.0.2.1"
@@ -1695,7 +1695,7 @@ static void wifiTick(uint32_t now) {
       join_req.state = join_req.FAILED;
       if (portal) {
         WiFi.setAutoReconnect(false);
-        portal_hold_until = now + 5UL * 60UL * 1000UL;                     // time to type it again, even if the old network is back at once
+        portal_hold_until = (now + 5UL * 60UL * 1000UL) | 1;               // time to type it again, even if the old network is back at once
         showPortalNotes(true);
       }
       memset(&join_req.wanted, 0, sizeof join_req.wanted);
@@ -1705,8 +1705,9 @@ static void wifiTick(uint32_t now) {
     }
     return;
   }
+  if (portal_hold_until && (int32_t)(now - portal_hold_until) >= 0) portal_hold_until = 0;
   if (portal && up && joined_told_ms && (int32_t)(now - joined_told_ms) > 3000) stopPortal();   // joined, and the page has said so: done
-  if (portal && up && waited(now, wifi_ok_since, 45000) && (int32_t)(now - portal_hold_until) > 0) stopPortal();   // back on a network with nobody told (the known one returned, or the page went away)
+  if (portal && up && waited(now, wifi_ok_since, 45000) && !portal_hold_until) stopPortal();    // back on a network with nobody told (the known one returned, or the page went away)
   huntTick(now);
   bool hunting = hunt.state != hunt.IDLE;
   if (!portal && !up && !hunting && waited(now, wifi_lost_since, 60000)) startPortal();   // the network has gone: offer setup, keep trying
@@ -1720,7 +1721,7 @@ static void wifiTick(uint32_t now) {
 // Put the setup hotspot up for five minutes while still on the home network, to try the setup page from a phone.
 static void hWifiPortal() {
   touch();
-  portal_hold_until = millis() + 5UL * 60UL * 1000UL;
+  portal_hold_until = (millis() + 5UL * 60UL * 1000UL) | 1;
   startPortal();
   server.send(200, "application/json", String("{\"ap\":\"") + ap_name + "\",\"minutes\":5}");
 }

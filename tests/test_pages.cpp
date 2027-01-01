@@ -321,11 +321,11 @@ TEST(v060_weather_openweather_rainviewer_clock_and_qr) {
   // QR encoder Versions 1..3 + empty/overflow checks + finder pattern integrity + strip parity overlay
   QrCode q;
   CHECK(!encodeQr("", q));
-  CHECK(encodeQr("http://192.168.1.236/", q) && q.size == 25);
+  CHECK(encodeQr("http://192.0.2.100/", q) && q.size == 25);
   CHECK(q.at(0, 0) && q.at(6, 0) && q.at(0, 6) && q.at(3, 3) && !q.at(1, 1));
   CHECK(q.at(q.size - 1, 0) && q.at(0, q.size - 1) && q.at(8, q.size - 8));
   CHECK(!encodeQr("http://this-url-is-definitely-longer-than-fifty-three-bytes-in-total.example/", q));
-  r.page = 0; snprintf(r.qr_url, sizeof r.qr_url, "http://192.168.1.236/");
+  r.page = 0; snprintf(r.qr_url, sizeof r.qr_url, "http://192.0.2.100/");
   CHECK(sameInStrips(r));
   r.qr_url[0] = 0;
 

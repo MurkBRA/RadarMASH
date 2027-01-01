@@ -90,10 +90,10 @@ TEST(config_only_accepts_real_web_addresses) {
   CHECK(load(c, "{\"map_url\":\"http://tiles.local/{z}/{x}/{y}.png\",\"map_credit\":\"A very long credit line that will not fit\"}"));
   CHECK(strcmp(c.map_url, "http://tiles.local/{z}/{x}/{y}.png") == 0);
   CHECK(strlen(c.map_credit) == sizeof c.map_credit - 1);
-  CHECK(load(c, "{\"feed_url\":\"http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}\",\"refresh_s\":1}"));
-  CHECK(strcmp(c.feed_url, "http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}") == 0 && c.refresh_s == 1);
-  CHECK(load(c, "{\"feed_url\":\"http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}\"}"));
-  CHECK(strcmp(c.feed_url, "http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}") == 0);
+  CHECK(load(c, "{\"feed_url\":\"http://192.0.2.10:8080/v2/stream/{lat}/{lon}/{nm}\",\"refresh_s\":1}"));
+  CHECK(strcmp(c.feed_url, "http://192.0.2.10:8080/v2/stream/{lat}/{lon}/{nm}") == 0 && c.refresh_s == 1);
+  CHECK(load(c, "{\"feed_url\":\"http://192.0.2.10:8080/v2/point/{lat}/{lon}/{nm}\"}"));
+  CHECK(strcmp(c.feed_url, "http://192.0.2.10:8080/v2/point/{lat}/{lon}/{nm}") == 0);
   CHECK(strcmp(c.feed_proto, "auto") == 0);
   CHECK(load(c, "{\"feed_proto\":\"sse\"}") && strcmp(c.feed_proto, "sse") == 0);
   CHECK(load(c, "{\"feed_proto\":\"ws\"}") && strcmp(c.feed_proto, "sse") == 0);   // unsupported protocol ignored
@@ -253,7 +253,7 @@ TEST(v060_config_defaults_and_roundtrip) {
       "\"ntp_primary\":\"time1.google.com\",\"ntp_secondary\":\"time2.google.com\","
       "\"hostname\":\"My_Radar-01!\",\"ota_auto_check\":false,"
       "\"weather_format\":\"openweather\",\"weather_auth\":\"query\",\"weather_key\":\"secretwx123\","
-      "\"wx_follow_home\":false,\"wx_lat\":-16.6,\"wx_lon\":-49.2,\"rain_layer\":true,\"rain_opacity\":70,"
+      "\"wx_follow_home\":false,\"wx_lat\":51.5,\"wx_lon\":-0.1,\"rain_layer\":true,\"rain_opacity\":70,"
       "\"wind_unit\":3,\"dist_unit\":2,\"precip_unit\":1,\"alt_unit\":2,\"speed_unit\":2,"
       "\"watchlist\":\"baw123, 4ca123\"}";
   CHECK(configFromJson(j, strlen(j), c));
@@ -287,8 +287,8 @@ TEST(v060_config_defaults_and_roundtrip) {
 
 TEST(v070_logo_bg_default_github_and_per_page_rotation) {
   Config c;
-  // Default logo provider points to our normalized ESP32 PNGdec GitHub repo.
-  CHECK(strcmp(c.logo_url, "https://raw.githubusercontent.com/MurkBRA/airline-logos-esp32/main/logos/{icao}.png") == 0);
+  // Default logo URL is empty (user chooses a provider such as sexym0nk3y/airline-logos).
+  CHECK(strcmp(c.logo_url, "") == 0);
   CHECK(c.set.logo_bg_style == 0 && c.set.logo_bg_color == 0xF0F4F2);
   CHECK(!c.set.page_rot_enabled && c.set.page_rot_mask == 0x0F);
   CHECK(c.set.page_dwell_s[0] == 60 && c.set.page_dwell_s[1] == 10 && c.set.page_dwell_s[2] == 10 && c.set.page_dwell_s[3] == 10);

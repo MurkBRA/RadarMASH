@@ -1211,8 +1211,13 @@ HOT void Radar::draw(Canvas &c) const {
   if (cache && cache->valid && cache->key == scopeKey(*this, underlay)) drawScopeCached(c, *cache, set.sweep, sweep_deg);
   else drawScope(c, set, sweep_deg, underlay);
   if (underlay && map_credit[0] && set.credit_opacity > 0) {
-    int cv = 230 * clampInt((int)set.credit_opacity, 0, 100) / 100;
-    c.textCentred(180, 337, map_credit, 1, rgb(cv, cv, cv));
+    const int op = clampInt((int)set.credit_opacity, 0, 100);
+    const int tw = Canvas::textWidth(map_credit, 1);
+    const int th = lineHeight(1);
+    const int cy = 326;
+    c.blendRect(180 - tw / 2 - 4, cy - 2, tw + 8, th + 3, rgb(0, 0, 0), 140 * op / 100);
+    const int cv = 235 * op / 100;
+    c.textCentred(180, cy, map_credit, 1, rgb(cv, cv, cv));
   }
 
   if (set.sweep) {

@@ -12,7 +12,7 @@
 namespace rm {
 
 constexpr const char *MAP_OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-constexpr const char *LOGO_DEFAULT_GITHUB = "https://raw.githubusercontent.com/MurkBRA/airline-logos-esp32/main/logos/{icao}.png";
+constexpr const char *LOGO_DEFAULT_GITHUB = "";
 
 struct Config {
   Settings set;                       // the on/off switches and the other display choices

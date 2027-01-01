@@ -36,17 +36,17 @@
   <section>
     <label for="ssid" data-i18n="wifi_ssid">Network name</label><input type="text" id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
     <label for="pass" data-i18n="wifi_pass">Password</label><input type="password" id="pass" maxlength="63" autocomplete="new-password">
-    <div class="row"><input type="checkbox" id="show"><label for="show" style="margin:0" data-i18n="wifi_show_pass">show password</label></div>
+    <div class="row"><input type="checkbox" id="show"><label for="show" style="margin:0" data-i18n="wifi_show_pass">Show password</label></div>
     <button class="go" id="join" data-i18n="wifi_join">Join</button> <button id="save" data-i18n="wifi_save_only">Save without joining</button>
     <p id="msg"></p>
-    <p class="hint">Save without joining is for a network that is not here: one at another house, say, typed in before the radar goes there. The radar cannot check those details until it gets there.</p>
-    <p class="hint">The password is stored on the radar only, and the radar never sends it back to this page: if a field is already filled in, your browser did that. Networks on 2.4 GHz only: the radar cannot see 5 GHz ones.</p>
+    <p class="hint" data-i18n="wifi_hint_save">Save without joining is for a network that is not here right now: typed in before moving the radar there. The radar checks those details once it gets in range.</p>
+    <p class="hint" data-i18n="wifi_hint_sec">The password is stored on the radar only and is never sent back to this page: if a field is already filled in, your browser did that. 2.4 GHz networks only (5 GHz is not supported).</p>
   </section>
   <section>
     <strong data-i18n="wifi_saved">Saved networks</strong>
     <ul id="saved"><li><span data-i18n="wifi_looking">Looking…</span></li></ul>
-    <p class="hint" id="room">The radar joins whichever of its saved networks is in range, the strongest first.</p>
-    <p class="hint">Forget every Wi-Fi network the radar has saved. It then starts its setup hotspot; no other setting is changed.</p>
+    <p class="hint" id="room" data-i18n="wifi_hint_room">The radar joins whichever saved network is in range, strongest signal first, and keeps retrying saved networks after a power outage.</p>
+    <p class="hint" data-i18n="wifi_hint_forget">Forget every Wi-Fi network the radar has saved. It then starts its setup hotspot; no other setting is changed.</p>
     <button id="forget" data-i18n="wifi_forget_all">Forget all saved Wi-Fi</button>
     <p id="fmsg"></p>
   </section>
@@ -57,7 +57,7 @@ const t = (k, fb) => (uiDict && uiDict[k]) || fb;
 const bars = r => r > -55 ? t('wifi_strong', 'strong') : r > -70 ? t('wifi_good', 'good') : r > -80 ? t('wifi_weak', 'weak') : t('wifi_very_weak', 'very weak');
 function say(text, cls) { const m = $('#msg'); m.textContent = text; m.className = cls || ''; }
 function tell(text, cls) { const m = $('#fmsg'); m.textContent = text; m.className = cls || ''; }
-function keyed(headers) {                     // the settings page keeps the control key here, if the radar has one
+function keyed(headers) {
   let key = ''; try { key = localStorage.getItem('radarmash-key') || ''; } catch (e) {}
   return key ? {...headers, 'X-Key': key} : headers || {};
 }
@@ -88,7 +88,6 @@ async function scan() {
     if (j.scanning) scheduleScan(2000);
   } catch (e) { scheduleScan(3000); }
 }
-// The networks the radar has saved. Names only: it does not send passwords.
 async function saved() {
   const ul = $('#saved'), line = text => { const li = document.createElement('li'), a = document.createElement('span'); a.textContent = text; li.append(a); ul.replaceChildren(li); };
   try {
@@ -102,16 +101,16 @@ async function saved() {
       x.textContent = t('remove_btn', 'Remove'); x.onclick = () => remove(i, n);
       li.append(a, b, x); ul.append(li);
     });
-    $('#room').textContent = 'Max: ' + j.max + ' (' + j.networks.length + '/' + j.max + ')';
+    $('#room').textContent = t('wifi_room_tpl', 'Saved: {n}/{max}').replace('{n}', j.networks.length).replace('{max}', j.max);
   } catch (e) { line(t('no_comm', 'Could not read the list from the radar.')); }
 }
 async function remove(n, net) {
-  if (!confirm('Remove ' + net.ssid + '?')) return;
+  if (!confirm(t('wifi_confirm_remove', 'Remove "{name}"?').replace('{name}', net.ssid))) return;
   tell(t('wifi_removing', 'Removing…') + ' ' + net.ssid);
   try {
     const r = await fetch('/api/wifi/remove', {method:'POST', headers: keyed({'Content-Type':'application/json'}), body: JSON.stringify({n, ssid: net.ssid})});
     if (r.status === 401) tell(NEEDS_KEY(), 'bad');
-    else if (!r.ok) tell(t('wifi_failed', 'Could not remove ') + net.ssid, 'bad');
+    else if (!r.ok) tell(t('wifi_failed', 'Error') + ': ' + net.ssid, 'bad');
     else tell(t('wifi_removed', 'Removed') + ': ' + net.ssid, 'good');
   } catch (e) { tell(t('no_comm', 'Connection dropped.'), 'bad'); }
   saved();
@@ -135,8 +134,8 @@ $('#rescan').onclick = () => {
 };
 $('#join').onclick = async () => {
   const ssid = $('#ssid').value, pass = $('#pass').value;
-  if (!ssid) { say('Choose or type a network name.', 'bad'); return; }
-  if (pass.length && pass.length < 8) { say('Wi-Fi passwords are at least 8 characters.', 'bad'); return; }
+  if (!ssid) { say(t('wifi_err_ssid', 'Choose or type a network name.'), 'bad'); return; }
+  if (pass.length && pass.length < 8) { say(t('wifi_err_pass', 'Wi-Fi passwords are at least 8 characters.'), 'bad'); return; }
   $('#join').disabled = true; say(t('wifi_joining', 'Joining…') + ' ' + ssid);
   try {
     const r = await fetch('/api/wifi', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ssid, pass})});
@@ -146,9 +145,9 @@ $('#join').onclick = async () => {
 };
 $('#save').onclick = async () => {
   const ssid = $('#ssid').value, pass = $('#pass').value;
-  if (!ssid) { say('SSID?', 'bad'); return; }
-  if (pass.length && pass.length < 8) { say('8+', 'bad'); return; }
-  $('#save').disabled = true; say(t('saved_toast', 'Saving…') + ' ' + ssid);
+  if (!ssid) { say(t('wifi_err_ssid', 'Choose or type a network name.'), 'bad'); return; }
+  if (pass.length && pass.length < 8) { say(t('wifi_err_pass', 'Wi-Fi passwords are at least 8 characters.'), 'bad'); return; }
+  $('#save').disabled = true; say(t('saving_toast', 'Saving…') + ' ' + ssid);
   try {
     const r = await fetch('/api/wifi/saved', {method:'POST', headers: keyed({'Content-Type':'application/json'}), body:JSON.stringify({ssid, pass})});
     const why = r.ok ? '' : (await r.json().catch(() => ({}))).error;
@@ -161,7 +160,7 @@ $('#save').onclick = async () => {
   saved();
 };
 $('#forget').onclick = async () => {
-  if (!confirm(t('wifi_forget_all', 'Forget every saved Wi-Fi network?'))) return;
+  if (!confirm(t('wifi_confirm_forget', 'Forget every saved Wi-Fi network?'))) return;
   $('#forget').disabled = true; tell(t('wifi_forgetting', 'Forgetting…'));
   try {
     const r = await fetch('/api/wifi/forget', {method:'POST', headers: keyed()});
@@ -184,7 +183,7 @@ function pickInitialLang() {
     const hit = UI_LANGS.find(x => x[0].toLowerCase().split('-')[0] === base);
     if (hit) return hit[0];
   }
-  return 'pt-BR';
+  return 'en';
 }
 async function applyUiLang(code) {
   try {
@@ -193,6 +192,7 @@ async function applyUiLang(code) {
   } catch (e) {}
   document.documentElement.lang = code;
   document.documentElement.dir = uiDict._rtl === '1' ? 'rtl' : 'ltr';
+  document.title = t('wifi_setup_title', 'RadarMASH Wi-Fi setup');
   for (const el of document.querySelectorAll('[data-i18n]')) {
     const v = uiDict[el.dataset.i18n];
     if (v) el.textContent = v;
@@ -208,7 +208,6 @@ const ls = $('#uiLang');
 for (const [c, n] of UI_LANGS) ls.add(new Option(n, c));
 ls.value = pickInitialLang();
 ls.onchange = () => applyUiLang(ls.value);
-// Load translations, status, nearby networks and saved list once in parallel.
 applyUiLang(ls.value);
 fetch('/api/wifi/status').then(r => r.json()).then(s => { if (s.state === 'joining' || s.state === 'failed') watch(); }).catch(() => {});
 </script>

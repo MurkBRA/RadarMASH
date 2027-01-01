@@ -731,7 +731,7 @@ TEST(tag_dodges_clock_when_card_avoid_clock_is_on) {
 TEST(trail_bounds_fade_and_clears_cleanly) {
   std::unique_ptr<ScopeCache> cache(new ScopeCache());
   auto r = blankRadar();
-  r->home_lat = -16.61938; r->home_lon = -49.23851; r->range_km = 160;
+  r->home_lat = 51.50722; r->home_lon = -0.12750; r->range_km = 160;
   r->set.rings = false; r->set.sweep = true; r->set.sweep_glow = 50;
   r->set.trails = true; r->set.fade = true; r->set.tag = true; r->set.labels = true;
   r->set.clocks[0] = ClockCfg{true, 40, 180, 301, 2, 0x8CFFBE, 0x000E08};
@@ -797,7 +797,7 @@ TEST(trail_bounds_fade_and_clears_cleanly) {
 
 TEST(slow_aircraft_sse_still_builds_fading_trail) {
   auto r = blankRadar();
-  r->home_lat = -16.61938; r->home_lon = -49.23851; r->range_km = 160;
+  r->home_lat = 51.50722; r->home_lon = -0.12750; r->range_km = 160;
   for (int sec = 0; sec <= 120; sec++) {
     Aircraft f;
     snprintf(f.hex, sizeof f.hex, "e4a163");
