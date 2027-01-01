@@ -219,10 +219,16 @@
   #pick {
     position: relative; height: 290px; margin: 12px 0 6px;
     border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
-    background: #0d2321; touch-action: none; cursor: grab; user-select: none;
+    background: #06140c; touch-action: none; cursor: grab; user-select: none;
   }
   #pick.drag { cursor: grabbing; }
-  #pick img { position: absolute; width: 256px; height: 256px; pointer-events: none; filter: brightness(.84) contrast(1.06); }
+  #pick img {
+    position: absolute; width: 256px; height: 256px; pointer-events: none;
+    filter: grayscale(1) invert(1) contrast(1.08) sepia(1) hue-rotate(88deg) saturate(2.6) brightness(.78);
+    transition: filter .18s ease;
+  }
+  #pick.light { background: #e8ecef; }
+  #pick.light img { filter: brightness(.92) contrast(1.04); }
   #pick .ring {
     position: absolute; left: 50%; top: 50%; border: 2px solid var(--mint); border-radius: 50%;
     background: rgba(95, 255, 210, .09); transform: translate(-50%, -50%); pointer-events: none;
@@ -497,7 +503,7 @@
       <div id="pick">
         <div class="ring"></div>
         <div class="cross"></div>
-        <div class="zoom"><button type="button" id="zin" data-i18n-aria="zoom_in" aria-label="Zoom in">+</button><button type="button" id="zout" data-i18n-aria="zoom_out" aria-label="Zoom out">&minus;</button></div>
+        <div class="zoom"><button type="button" id="zin" data-i18n-aria="zoom_in" aria-label="Zoom in">+</button><button type="button" id="zout" data-i18n-aria="zoom_out" aria-label="Zoom out">&minus;</button><button type="button" id="ztheme" data-i18n-aria="map_toggle_theme" data-i18n-title="map_toggle_theme" aria-label="Toggle map theme" title="Toggle map theme" style="font-size:16px;line-height:1">&#9728;</button></div>
         <div class="credit">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
       </div>
       <p class="note" data-i18n="pick_hint">Drag the map to place the red crosshair over your radar, then click Save location. The green circle shows the current range.</p>
@@ -2214,6 +2220,15 @@ function pickSetup() {
   el.addEventListener('wheel', e => { e.preventDefault(); pick.z = Math.max(3, Math.min(18, pick.z + (e.deltaY < 0 ? 1 : -1))); schedulePickDraw(); }, {passive: false});
   $('#zin').onclick = () => { pick.z = Math.min(18, pick.z + 1); schedulePickDraw(); };
   $('#zout').onclick = () => { pick.z = Math.max(3, pick.z - 1); schedulePickDraw(); };
+  const setPickTheme = light => {
+    el.classList.toggle('light', light);
+    $('#ztheme').textContent = light ? '\u263E' : '\u2600';
+    try { localStorage.setItem('radarmash-pick-theme', light ? 'light' : 'dark'); } catch (e) {}
+  };
+  let initLight = false;
+  try { initLight = localStorage.getItem('radarmash-pick-theme') === 'light'; } catch (e) {}
+  setPickTheme(initLight);
+  $('#ztheme').onclick = () => setPickTheme(!el.classList.contains('light'));
   for (const id of ['#lat', '#lon']) $(id).addEventListener('input', () => {
     const lat = Number($('#lat').value), lon = Number($('#lon').value);
     if ($('#lat').value !== '' && $('#lon').value !== '' && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) pickMove(lat, lon, false);
