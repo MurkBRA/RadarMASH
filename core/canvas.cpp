@@ -146,7 +146,7 @@ HOT void Canvas::line(float xa, float ya, float xb, float yb, Color c, int alpha
   const int top = y0, end = y0 + rows;
   for (int x = xs; x <= xe; x++, y += grad) {
     if (!(y > -2.0f && y < SCREEN_W + 1.0f)) continue;
-    int yi = (int)floorf(y);
+    int yi = y >= 0.0f ? (int)y : (int)floorf(y);
     if (steep ? x < top || x >= end : yi + 1 < top || yi >= end) continue;
     int a = (int)((y - yi) * 255);
     int a0 = div255((255 - a) * alpha), a1 = div255(a * alpha);

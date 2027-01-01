@@ -54,7 +54,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.7.0-murk.4"
+#define FW_VERSION "0.7.0-murk.5"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -1201,7 +1201,9 @@ static void blendRainOverlay(MapImage &img, double lat, double lon, float range_
         const double km_per_px = (double)range_km / RADAR_RADIUS;
         const double kx = 111.32 * cos(lat * 3.14159265358979 / 180.0);
         const int op = constrain((int)rain_opacity_cfg, 10, 100);
-        static int16_t rain_sx[SCREEN_W];
+        static int16_t *rain_sx = nullptr;
+        if (!rain_sx) rain_sx = (int16_t *)heap_caps_malloc(SCREEN_W * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+        if (!rain_sx) { png->close(); heap_caps_free(data); return; }
         const double base_x = (double)tx * TILE_SIZE, base_y = (double)ty * TILE_SIZE;
         for (int x = 0; x < SCREEN_W; x++) {
           const int sx = (int)floor(mercatorX(lon + (x - CENTRE) * km_per_px / kx, z) - base_x);
@@ -2130,7 +2132,9 @@ static void hStatus() {
   char net[33] = "", net_esc[80];
   savedWifi(net);
   jsonEscape(net, net_esc, sizeof net_esc);
-  static char status_buf[2560];
+  static char *status_buf = nullptr;
+  if (!status_buf) status_buf = (char *)heap_caps_malloc(2560, psramOk() ? MALLOC_CAP_SPIRAM : MALLOC_CAP_DEFAULT);
+  if (!status_buf) { server.send(500, "application/json", "{\"error\":\"oom\"}"); return; }
   const bool is_wifi = (WiFi.status() == WL_CONNECTED);
   const bool time_ok = (time(nullptr) > 1700000000);
   const char *ntp_st = !is_wifi ? "offline" : time_ok ? "synced" : "syncing";
@@ -2138,7 +2142,7 @@ static void hStatus() {
   int len = 0;
   {
     Lock lock;
-    len = snprintf(status_buf, sizeof status_buf,
+    len = snprintf(status_buf, 2560,
       "{\"device\":true,\"version\":\"" FW_VERSION "\""
       ",\"confirmed\":%s,\"live\":%s,\"aircraft\":%d"
       ",\"feed_age_s\":%ld,\"feed_error\":\"\""
@@ -2191,7 +2195,7 @@ static void hStatus() {
       psramOk() ? "true" : "false", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (int)esp_reset_reason(), (unsigned long)now,
       (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (int)WiFi.RSSI());
   }
-  if (len < 0 || (size_t)len >= sizeof status_buf) { server.send(500, "application/json", "{\"error\":\"status overflow\"}"); return; }
+  if (len < 0 || (size_t)len >= 2560) { server.send(500, "application/json", "{\"error\":\"status overflow\"}"); return; }
   server.send(200, "application/json", status_buf);
 }
 

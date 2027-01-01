@@ -311,14 +311,14 @@ static const int TRAIL_STEPS_MAX = 233;
 static int TRAIL_STEPS = TRAIL_STEPS_MAX;
 static float TRAIL_SHOWS_DEG = 83.0f;                      // a little over TRAIL_STEPS, as the kept bearings are not exact
 static const uint32_t *trailTable() {
-  static uint32_t table[1024];                        // full 10-bit index range: branchless lookup (4 KB DRAM)
+  static uint32_t table[TRAIL_STEPS_MAX + 1];         // the last used adds nothing
   static float done_for = -1;
   if (done_for != sweep_glow) {                       // its length: sweep_glow of the full one
     const float g = sweep_glow < 0 ? 0 : sweep_glow > 1 ? 1 : sweep_glow;
     TRAIL_DEG = 100.0f * g;
     TRAIL_STEPS = (int)lroundf(TRAIL_STEPS_MAX * g);
     TRAIL_SHOWS_DEG = g >= 1 ? 83.0f : 83.0f * g + 1.0f;
-    memset(table, 0, sizeof table);
+    for (int i = 0; i <= TRAIL_STEPS_MAX; i++) table[i] = 0;
     for (int i = 0; i < TRAIL_STEPS; i++) {
       float t = 1.0f - i * 360.0f / 1024.0f / TRAIL_DEG;
       uint32_t v = (uint8_t)(t * t * 120.0f);
@@ -373,7 +373,7 @@ static void recordScope(CellPlan &p, const ScopeCache &cache, bool sweep, float 
 // The trail's sum for one pixel: the three colours spread apart, added at once, and any that went over held at full.
 // Black stays black, as it is outside the glass.
 HOT static inline uint32_t trailed(uint32_t p, uint32_t add) {
-  if (!p || !add) return p;
+  if (!p) return 0;
   p = ((p | p << 16) & SPREAD) + add;
   if (__builtin_expect(p & 0x08010020u, 0)) {                     // a colour went over the top: hold it at full
     uint32_t over = p & 0x08010020u, g = over & 0x08000000u, rb = over & 0x00010020u;
@@ -417,30 +417,10 @@ HOT static void drawScopeCached(Canvas &c, const ScopeCache &cache, bool sweep, 
     if (!trail_row) continue;
     const uint16_t *bearing = cache.bearing + y * SCREEN_W;
     scope_trail_px += x1 - x0 + 1;
-    int x = x0;
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    if (fuse) {
-      if (x <= x1 && (x & 1)) {
-        const uint32_t add = trail[(uint16_t)(sweep16 - bearing[x]) >> 6];
-        row[x] = (uint16_t)trailed(bg[x], add);
-        x++;
-      }
-      for (; x + 1 <= x1; x += 2) {
-        uint32_t br2, bg2;
-        memcpy(&br2, bearing + x, 4);
-        memcpy(&bg2, bg + x, 4);
-        const uint32_t add0 = trail[(uint16_t)(sweep16 - (uint16_t)br2) >> 6];
-        const uint32_t add1 = trail[(uint16_t)(sweep16 - (uint16_t)(br2 >> 16)) >> 6];
-        const uint32_t p0 = trailed(bg2 & 0xFFFFu, add0);
-        const uint32_t p1 = trailed(bg2 >> 16, add1);
-        const uint32_t out2 = p0 | (p1 << 16);
-        memcpy(row + x, &out2, 4);
-      }
-    }
-#endif
-    for (; x <= x1; x++) {
-      const uint32_t add = trail[(uint16_t)(sweep16 - bearing[x]) >> 6];
-      row[x] = (uint16_t)trailed(fuse ? bg[x] : row[x], add);
+    for (int x = x0; x <= x1; x++) {                                // no tests: past the trail the table adds nothing
+      unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
+      if (behind > (unsigned)TRAIL_STEPS) behind = TRAIL_STEPS;
+      row[x] = (uint16_t)trailed(fuse ? bg[x] : row[x], trail[behind]);
     }
     scope_trail_cy += CYCLES() - t1;
   }

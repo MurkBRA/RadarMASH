@@ -57,34 +57,26 @@ int composeMap(MapImage &out, TileSource &src, double home_lat, double home_lon,
   int ty0 = (int)floor(gy[0] / TILE_SIZE), ty1 = (int)floor(gy[SCREEN_H - 1] / TILE_SIZE);
   int tx0 = (int)floor(gx[0] / TILE_SIZE), tx1 = (int)floor(gx[SCREEN_W - 1] / TILE_SIZE);
   const float limit = (RADAR_RADIUS + 1.5f) * (RADAR_RADIUS + 1.5f);
-  static int col_px[SCREEN_W], col_xa[SCREEN_W], col_xb[SCREEN_W], col_wx[SCREEN_W];
-  for (int x = 0; x < SCREEN_W; x++) col_px[x] = (int)floor(gx[x]);
+  auto lowerBound = [](const double *arr, int n, double val) {
+    int lo = 0, hi = n;
+    while (lo < hi) { const int mid = (lo + hi) >> 1; if (arr[mid] < val) lo = mid + 1; else hi = mid; }
+    return lo;
+  };
   for (int ty = ty0; ty <= ty1; ty++) {
     if (ty < 0 || ty >= world_tiles) continue;                          // beyond the poles
-    // Tight row range for this tile (gy increases monotonically with y).
-    const int base_y = ty * TILE_SIZE;
-    int y_start = 0, y_end = SCREEN_H;
-    while (y_start < SCREEN_H && (int)floor(gy[y_start]) - base_y < 0) y_start++;
-    while (y_end > y_start && (int)floor(gy[y_end - 1]) - base_y >= TILE_SIZE) y_end--;
+    // Tight row range for this tile (gy increases monotonically with y). Zero extra RAM.
+    const double base_y = (double)ty * TILE_SIZE;
+    const int y_start = lowerBound(gy, SCREEN_H, base_y);
+    const int y_end = lowerBound(gy, SCREEN_H, base_y + TILE_SIZE);
     if (y_start >= y_end) continue;
     for (int tx = tx0; tx <= tx1; tx++) {
       int wrapped = ((tx % world_tiles) + world_tiles) % world_tiles;     // across the date line
       const uint16_t *t = src.tile(zoom, wrapped, ty);
       if (!t) { missing++; continue; }
-      const int base_x = tx * TILE_SIZE;
-      int x_start = 0, x_end = SCREEN_W;
-      while (x_start < SCREEN_W && col_px[x_start] - base_x < 0) x_start++;
-      while (x_end > x_start && col_px[x_end - 1] - base_x >= TILE_SIZE) x_end--;
+      const double base_x = (double)tx * TILE_SIZE;
+      const int x_start = lowerBound(gx, SCREEN_W, base_x);
+      const int x_end = lowerBound(gx, SCREEN_W, base_x + TILE_SIZE);
       if (x_start >= x_end) continue;
-      if (shrink == 1) {
-        for (int x = x_start; x < x_end; x++) {
-          const double sx = gx[x] - 0.5 - base_x;
-          const int x0 = (int)floor(sx);
-          col_wx[x] = (int)((sx - x0) * 256);
-          col_xa[x] = x0 < 0 ? 0 : x0;
-          col_xb[x] = x0 + 1 > TILE_SIZE - 1 ? TILE_SIZE - 1 : x0 + 1;
-        }
-      }
       // Tile pixels rarely line up one-to-one with screen pixels (the zoom levels are a factor of two apart), so each
       // screen pixel is a blend of the four tile pixels around it. Taking just the nearest one looks blocky.
       for (int y = y_start; y < y_end; y++) {
@@ -103,11 +95,11 @@ int composeMap(MapImage &out, TileSource &src, double home_lat, double home_lon,
           for (int x = xs; x < xe; x++) {
             int r = 0, g = 0, b = 0;
             for (int j = 0; j < shrink; j++) {
-              int qy = (int)floor(gy[y] + ((j + 0.5) / shrink - 0.5) * step) - base_y;
+              int qy = (int)floor(gy[y] + ((j + 0.5) / shrink - 0.5) * step) - ty * TILE_SIZE;
               qy = qy < 0 ? 0 : qy > TILE_SIZE - 1 ? TILE_SIZE - 1 : qy;
               const uint16_t *trow = t + qy * TILE_SIZE;
               for (int i = 0; i < shrink; i++) {
-                int qx = (int)floor(gx[x] + ((i + 0.5) / shrink - 0.5) * step) - base_x;
+                int qx = (int)floor(gx[x] + ((i + 0.5) / shrink - 0.5) * step) - tx * TILE_SIZE;
                 qx = qx < 0 ? 0 : qx > TILE_SIZE - 1 ? TILE_SIZE - 1 : qx;
                 const uint16_t q = trow[qx];
                 r += q >> 11; g += (q >> 5) & 63; b += q & 31;
@@ -123,7 +115,9 @@ int composeMap(MapImage &out, TileSource &src, double home_lat, double home_lon,
         const int ya = y0 < 0 ? 0 : y0, yb = y0 + 1 > TILE_SIZE - 1 ? TILE_SIZE - 1 : y0 + 1;   // at a tile's edge, repeat its edge
         const uint16_t *ta = t + ya * TILE_SIZE, *tb = t + yb * TILE_SIZE;
         for (int x = xs; x < xe; x++) {
-          const int xa = col_xa[x], xb = col_xb[x], wx = col_wx[x], iwx = 256 - wx;
+          const double sx = gx[x] - 0.5 - base_x;
+          const int x0 = (int)floor(sx), wx = (int)((sx - x0) * 256), iwx = 256 - wx;
+          const int xa = x0 < 0 ? 0 : x0, xb = x0 + 1 > TILE_SIZE - 1 ? TILE_SIZE - 1 : x0 + 1;
           const uint16_t p00 = ta[xa], p01 = ta[xb], p10 = tb[xa], p11 = tb[xb];
           const int w00 = iwx * iwy, w01 = wx * iwy, w10 = iwx * wy, w11 = wx * wy;   // sum to 65536
           const int r = ((p00 >> 11) * w00 + (p01 >> 11) * w01 + (p10 >> 11) * w10 + (p11 >> 11) * w11 + 32768) >> 16;
