@@ -157,17 +157,17 @@ bool configFromJson(const char *text, size_t len, Config &c) {
   }
   getUrl(root, "feed_url", c.feed_url, sizeof c.feed_url);
   if (json::member(root, "feed_proto", v)) {
-    char pbuf[16];
+    char pbuf[sizeof c.feed_proto];
     if (json::string(v, pbuf, sizeof pbuf) &&
         (strcmp(pbuf, "auto") == 0 || strcmp(pbuf, "http") == 0 || strcmp(pbuf, "sse") == 0))
-      snprintf(c.feed_proto, sizeof c.feed_proto, "%s", pbuf);
+      memcpy(c.feed_proto, pbuf, strlen(pbuf) + 1);
   }
   if (json::member(root, "feed_auth", v)) {
-    char abuf[24];
+    char abuf[sizeof c.feed_auth];
     if (json::string(v, abuf, sizeof abuf) &&
         (strcmp(abuf, "none") == 0 || strcmp(abuf, "x-api-key") == 0 || strcmp(abuf, "bearer") == 0 ||
          strcmp(abuf, "api-auth") == 0 || strcmp(abuf, "rapidapi") == 0 || strcmp(abuf, "query") == 0))
-      snprintf(c.feed_auth, sizeof c.feed_auth, "%s", abuf);
+      memcpy(c.feed_auth, abuf, strlen(abuf) + 1);
   }
   getSecret(root, "feed_key", c.feed_key, sizeof c.feed_key);
   getUrl(root, "map_url", c.map_url, sizeof c.map_url);
