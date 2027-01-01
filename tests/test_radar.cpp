@@ -1,6 +1,7 @@
 // RadarMASH - open firmware for the GeekMagic Radar 360.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../core/radar.h"
+#include "../core/pages.h"
 #include "test.h"
 #include <math.h>
 #include <stdlib.h>
