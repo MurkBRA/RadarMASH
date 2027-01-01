@@ -1,6 +1,7 @@
 // RadarMASH - open firmware for the GeekMagic Radar 360.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../core/config.h"
+#include "../core/control.h"
 #include "../core/json.h"
 #include "test.h"
 #include <stdio.h>
@@ -282,4 +283,45 @@ TEST(v060_config_defaults_and_roundtrip) {
   CHECK(strstr(web_buf, "secretwx123") == nullptr && strstr(web_buf, "\"weather_key_set\":true") != nullptr);
   CHECK(configToJson(c, save_buf, sizeof save_buf, true) > 0);
   CHECK(strstr(save_buf, "\"weather_key\":\"secretwx123\"") != nullptr);
+}
+
+TEST(v070_logo_bg_default_github_and_per_page_rotation) {
+  Config c;
+  // Default logo provider points to our normalized ESP32 PNGdec GitHub repo.
+  CHECK(strcmp(c.logo_url, "https://raw.githubusercontent.com/MurkBRA/airline-logos-esp32/main/logos/{icao}.png") == 0);
+  CHECK(c.set.logo_bg_style == 0 && c.set.logo_bg_color == 0xF0F4F2);
+  CHECK(!c.set.page_rot_enabled && c.set.page_rot_mask == 0x0F);
+  CHECK(c.set.page_dwell_s[0] == 60 && c.set.page_dwell_s[1] == 10 && c.set.page_dwell_s[2] == 10 && c.set.page_dwell_s[3] == 10);
+
+  const char *j = "{\"logo_bg_style\":1,\"logo_bg_color\":\"#112233\",\"page_rot_enabled\":true,\"page_rot_mask\":3,\"page_dwell_s\":[60,5,0,360000]}";
+  CHECK(configFromJson(j, strlen(j), c));
+  CHECK(c.set.logo_bg_style == 1 && c.set.logo_bg_color == 0x112233);
+  CHECK(c.set.page_rot_enabled && c.set.page_rot_mask == 3);
+  CHECK(c.set.page_dwell_s[0] == 60 && c.set.page_dwell_s[1] == 5 && c.set.page_dwell_s[2] == 0 && c.set.page_dwell_s[3] == 360000);
+
+  // Per-page rotation: Radar 60s -> Weather 5s -> Radar 60s; button pauses for 1 min; returning to Radar resumes cleanly.
+  Radar r; Watch w;
+  r.set = c.set; r.page = 0; r.page_sec_ms = 1000; r.page_elapsed_s = 0;
+  pageTick(r, w, 0, 60000);
+  CHECK(r.page == 0 && r.page_elapsed_s == 1);      // diff > 5000ms advances safely by 1s without stalling
+  for (int i = 1; i < 60; i++) pageTick(r, w, 0, 60000 + (uint32_t)i * 1000u);
+  CHECK(r.page == (uint8_t)Page::Weather && r.page_elapsed_s == 0);
+  for (int i = 1; i <= 5; i++) pageTick(r, w, 0, 119000 + (uint32_t)i * 1000u);
+  CHECK(r.page == (uint8_t)Page::Radar && r.page_elapsed_s == 0);
+
+  // Double-press to Weather pauses rotation for 60s.
+  doPress(Press::Double, r, w, 200000);
+  CHECK(r.page == (uint8_t)Page::Weather && r.rot_btn_paused);
+  pageTick(r, w, 0, 230000);
+  CHECK(r.page == (uint8_t)Page::Weather && r.rot_btn_paused);
+  // Short-press on Weather returns to Radar and immediately clears the pause and resets loop.
+  doPress(Press::Short, r, w, 235000);
+  CHECK(r.page == (uint8_t)Page::Radar && !r.rot_btn_paused && r.page_elapsed_s == 0);
+  // Button press on Radar pauses rotation until 1 minute idle.
+  doPress(Press::Short, r, w, 240000);
+  CHECK(r.rot_btn_paused);
+  pageTick(r, w, 0, 299999);
+  CHECK(r.rot_btn_paused);
+  pageTick(r, w, 0, 300000);
+  CHECK(!r.rot_btn_paused && r.page_elapsed_s == 0);
 }

@@ -417,12 +417,12 @@
       </div>
 
       <div class="stats s3">
-        <div class="stat"><div class="k">Aeronaves</div><div class="v mint" id="st-ac">—</div></div>
-        <div class="stat"><div class="k">Último dado</div><div class="v" id="st-age">—</div></div>
-        <div class="stat"><div class="k">Transporte</div><div class="v" id="st-mode">—</div></div>
-        <div class="stat"><div class="k">Eventos SSE</div><div class="v" id="st-ev">—</div></div>
-        <div class="stat"><div class="k">Quadros/s</div><div class="v" id="st-fps">—</div></div>
-        <div class="stat"><div class="k">Erros da fonte</div><div class="v" id="st-err">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_ac">Aeronaves</div><div class="v mint" id="st-ac">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_age">Último dado</div><div class="v" id="st-age">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_transport">Transporte</div><div class="v" id="st-mode">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_sse_ev">Eventos SSE</div><div class="v" id="st-ev">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_fps">Quadros/s</div><div class="v" id="st-fps">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_err">Erros da fonte</div><div class="v" id="st-err">—</div></div>
       </div>
       <p class="note" id="failhint"></p>
 
@@ -850,15 +850,66 @@
           <input type="text" data-k="visitor_types" maxlength="95" spellcheck="false">
           <p class="note">Aeronaves militares sempre geram aviso. Helicópteros dependem da chave correspondente na aba <strong>Tela</strong>.</p>
         </label>
-        <label class="field full">URL dos logotipos de companhias aéreas
-          <input type="text" data-k="logo_url" id="logourl" maxlength="127" spellcheck="false" placeholder="vazio = desativado">
-          <div class="presets">
-            <button type="button" id="logoproxy">Usar proxy local (LAN)</button>
-            <button type="button" id="logogithub">Usar GitHub (sexym0nk3y)</button>
-            <button type="button" id="logooff">Desativar</button>
-          </div>
-          <p class="note">Use <code>{icao}</code> para o código de 3 letras (ex.: <code>http://192.168.1.20:8095/logos/{icao}.png</code>). O proxy local faz cache sob demanda sem pesar a memória do radar.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span data-i18n="rot_title">Rotação Automática das Telas</span> <span class="pill" id="rotpill">—</span></h2>
+      <label class="sw" style="margin-bottom:10px">
+        <span data-i18n="rot_enable">Ativar rotação por tela</span>
+        <span class="sw-box"><input type="checkbox" data-k="page_rot_enabled"><span class="sw-track"></span></span>
+      </label>
+      <div class="grid" id="rotgrid"></div>
+      <p class="note" data-i18n="rot_idle_hint">Os botões físicos mantêm a ordem normal. O loop só reinicia após 1 min sem apertar ou ao voltar para o Radar.</p>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="logo_title">Logotipos das Companhias</h2>
+      <div class="grid" style="margin-bottom:12px">
+        <label class="field"><span data-i18n="logo_bg_style">Fundo da logo</span>
+          <select data-k="logo_bg_style" data-num id="logobgstyle">
+            <option value="0" data-i18n="logo_bg_solid">Cor sólida</option>
+            <option value="1" data-i18n="logo_bg_trans">Transparente</option>
+          </select>
         </label>
+        <label class="field"><span data-i18n="logo_bg_color">Cor do fundo</span>
+          <div class="color-mix">
+            <input type="color" id="logobgcolor" data-k="logo_bg_color" value="#f0f4f2">
+            <code id="logobghex">#f0f4f2</code>
+          </div>
+        </label>
+        <div class="full presets">
+          <button type="button" data-logobg="0,#f0f4f2" data-i18n="logo_bg_light">Claro</button>
+          <button type="button" data-logobg="0,#ffffff" data-i18n="logo_bg_white">Branco</button>
+          <button type="button" data-logobg="0,#0b1a14" data-i18n="logo_bg_dark">Escuro</button>
+          <button type="button" data-logobg="0,#000000" data-i18n="logo_bg_black">Preto</button>
+          <button type="button" data-logobg="1,#f0f4f2" data-i18n="logo_bg_trans">Transparente</button>
+        </div>
+      </div>
+      <hr class="divider">
+      <div class="subhead">
+        <strong>Provedores de Logotipo</strong>
+        <button type="button" class="secondary sm" id="logoadd" data-i18n="logo_add">+ Adicionar provedor de logo</button>
+      </div>
+      <div class="item-list" id="logolist"></div>
+      <div class="item-form" id="logoform" hidden>
+        <div class="grid">
+          <label class="field">Nome
+            <input type="text" id="logoname" maxlength="40" placeholder="Ex.: Meu CDN de logos">
+          </label>
+          <label class="field full">URL (use <code>{icao}</code> para o código de 3 letras)
+            <input type="text" id="logourlinput" maxlength="127" spellcheck="false" placeholder="https://raw.githubusercontent.com/MurkBRA/airline-logos-esp32/main/logos/{icao}.png">
+          </label>
+        </div>
+        <p class="note" id="logomsg"></p>
+        <div class="btn-row">
+          <button type="button" class="primary sm" id="logosave" data-i18n="save">Salvar</button>
+          <button type="button" class="primary sm" id="logosaveuse" data-i18n="save_use">Salvar e ativar</button>
+          <button type="button" class="secondary sm" id="logocancel" data-i18n="cancel">Cancelar</button>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="secondary sm" id="logodisable" data-i18n="logo_disable">Desativar</button>
       </div>
     </div>
 
@@ -1186,14 +1237,14 @@ Saúde provedores:   http://192.168.1.20:8095/v1/providers</pre>
     <div class="card">
       <h2>Telemetria ao Vivo</h2>
       <div class="stats s4">
-        <div class="stat"><div class="k">Memória livre</div><div class="v" id="st-heap">—</div></div>
-        <div class="stat"><div class="k">Memória mín.</div><div class="v" id="st-hmin">—</div></div>
-        <div class="stat"><div class="k">PSRAM livre</div><div class="v" id="st-psram">—</div></div>
-        <div class="stat"><div class="k">Sinal Wi-Fi</div><div class="v" id="st-rssi">—</div></div>
-        <div class="stat"><div class="k">Tempo ligado</div><div class="v" id="st-up">—</div></div>
-        <div class="stat"><div class="k">Conexões TLS</div><div class="v" id="st-tls">—</div></div>
-        <div class="stat"><div class="k">Erros blocos</div><div class="v" id="st-maperr">—</div></div>
-        <div class="stat"><div class="k">Rotas busc.</div><div class="v" id="st-look">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_heap">Memória livre</div><div class="v" id="st-heap">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_hmin">Memória mín.</div><div class="v" id="st-hmin">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_psram">PSRAM livre</div><div class="v" id="st-psram">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_rssi">Sinal Wi-Fi</div><div class="v" id="st-rssi">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_up">Tempo ligado</div><div class="v" id="st-up">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_tls">Conexões TLS</div><div class="v" id="st-tls">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_maperr">Erros blocos</div><div class="v" id="st-maperr">—</div></div>
+        <div class="stat"><div class="k" data-i18n="st_routes">Rotas busc.</div><div class="v" id="st-look">—</div></div>
       </div>
     </div>
   </section>
@@ -1281,6 +1332,12 @@ const DEFAULT_NTP = [
   {id: 'ntp-cf', name: 'Cloudflare', primary: 'time.cloudflare.com', secondary: 'pool.ntp.org', builtin: true},
   {id: 'ntp-google', name: 'Google Public NTP', primary: 'time1.google.com', secondary: 'time2.google.com', builtin: true}
 ];
+const DEFAULT_LOGOS = [
+  {id: 'logo-murk', nameKey: 'builtin_github_logos', name: 'GitHub MurkBRA (padrão, 993 PNGs ESP32)', url: 'https://raw.githubusercontent.com/MurkBRA/airline-logos-esp32/main/logos/{icao}.png', builtin: true},
+  {id: 'logo-proxy', nameKey: 'builtin_proxy_logos', name: 'Proxy local (runtipi-20:8095)', url: 'http://192.168.1.20:8095/logos/{icao}.png', builtin: true},
+  {id: 'logo-orig', nameKey: 'builtin_orig_logos', name: 'GitHub sexym0nk3y (original)', url: 'https://raw.githubusercontent.com/sexym0nk3y/airline-logos/main/logos/{icao}.png', builtin: true}
+];
+const t = (k, fb) => (uiDict && uiDict[k]) || fb;
 const CITIES = [
   ['-16.68690,-49.26480','Goiânia'],['-23.55050,-46.63330','São Paulo'],['-22.90680,-43.17290','Rio de Janeiro'],
   ['-15.79750,-47.89190','Brasília'],['-19.91670,-43.93450','Belo Horizonte'],['-25.42840,-49.27330','Curitiba'],
@@ -1323,6 +1380,9 @@ async function applyUiLang(code) {
     if (v) el.textContent = v;
   }
   try { localStorage.setItem('radarmash-ui-lang', code); } catch (e) {}
+  if (typeof renderProviders === 'function' && Object.keys(cfg).length) {
+    renderProviders(); renderMaps(); renderWx(); renderNtp(); renderLogos(); status();
+  }
 }
 const NAMES = {
   sweep:'Linha de varredura', rings:'Anéis de alcance', labels:'Indicativos', altitude:'Altitude',
@@ -1433,8 +1493,8 @@ function renderProviders() {
     const title = document.createElement('span'); title.textContent = p.name;
     nameRow.append(title, mkPill(PROTO_LABELS[p.proto] || 'AUTO', p.proto === 'sse' ? 'sse' : p.proto === 'http' ? 'poll' : 'auto'));
     if (needsToken(p)) nameRow.append(mkPill(AUTH_LABELS[p.auth] || 'TOKEN', 'key'));
-    if (isActive && cfg.feed_key_set) nameRow.append(mkPill('TOKEN SALVO', 'sse'));
-    if (isActive) nameRow.append(mkPill('ATIVO', 'sse'));
+    if (isActive && cfg.feed_key_set) nameRow.append(mkPill(t('badge_token_saved', 'TOKEN SALVO'), 'sse'));
+    if (isActive) nameRow.append(mkPill(t('badge_active', 'ATIVO'), 'sse'));
     const sub = document.createElement('div'); sub.className = 'item-sub'; sub.textContent = p.url;
     meta.append(nameRow, sub);
 
@@ -1653,25 +1713,25 @@ function renderWx() {
   el.textContent = '';
   for (const p of allWx()) {
     const active = cfg.weather_url === p.url;
-    const row = document.createElement('div'); row.className = 'item' + (active ? ' active' : '');
-    const meta = document.createElement('div'); meta.className = 'meta';
-    const title = document.createElement('div'); title.className = 'title';
-    const nm = document.createElement('strong'); nm.textContent = p.name; title.append(nm);
-    if (active) { const b = document.createElement('span'); b.className = 'badge sse'; b.textContent = 'Ativo'; title.append(b); }
-    const fmtB = document.createElement('span'); fmtB.className = 'badge'; fmtB.textContent = p.format || 'open-meteo'; title.append(fmtB);
-    if (active && cfg.weather_key_set) { const tk = document.createElement('span'); tk.className = 'badge key'; tk.textContent = 'Token salvo'; title.append(tk); }
-    const u = document.createElement('small'); u.textContent = p.url; meta.append(title, u);
-    const acts = document.createElement('div'); acts.className = 'acts';
+    const row = document.createElement('div'); row.className = 'list-item' + (active ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    const title = document.createElement('div'); title.className = 'item-name';
+    const nm = document.createElement('span'); nm.textContent = p.name; title.append(nm);
+    title.append(mkPill(p.format || 'open-meteo', p.format === 'openweather' ? 'poll' : 'auto'));
+    if (active && cfg.weather_key_set) title.append(mkPill(t('badge_token_saved', 'TOKEN SALVO'), 'sse'));
+    if (active) title.append(mkPill(t('badge_active', 'ATIVO'), 'sse'));
+    const u = document.createElement('div'); u.className = 'item-sub'; u.textContent = p.url; meta.append(title, u);
+    const acts = document.createElement('div'); acts.className = 'item-actions';
     if (!active) {
-      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = 'Ativar';
+      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = t('activate', 'Ativar');
       use.onclick = () => send({weather_url: p.url, weather_format: p.format || 'open-meteo', weather_auth: p.auth || 'none'});
       acts.append(use);
     }
-    const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'secondary sm'; ed.textContent = 'Editar';
+    const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'secondary sm'; ed.textContent = t('edit', 'Editar');
     ed.onclick = () => openWxForm(p); acts.append(ed);
     if (!p.builtin) {
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = 'Excluir';
-      del.onclick = () => { if (!confirm(`Excluir "${p.name}"?`)) return; saveList('radarmash-wx', loadList('radarmash-wx').filter(x => x.id !== p.id)); renderWx(); };
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = t('delete', 'Excluir');
+      del.onclick = () => { if (!confirm(`${t('delete', 'Excluir')} "${p.name}"?`)) return; saveList('radarmash-wx', loadList('radarmash-wx').filter(x => x.id !== p.id)); renderWx(); };
       acts.append(del);
     }
     row.append(meta, acts); el.append(row);
@@ -1713,25 +1773,74 @@ function renderNtp() {
   el.textContent = '';
   for (const p of allNtp()) {
     const active = (cfg.ntp_primary || 'pool.ntp.org') === p.primary && (cfg.ntp_secondary || '') === (p.secondary || '');
-    const row = document.createElement('div'); row.className = 'item' + (active ? ' active' : '');
-    const meta = document.createElement('div'); meta.className = 'meta';
-    const title = document.createElement('div'); title.className = 'title';
-    const nm = document.createElement('strong'); nm.textContent = p.name; title.append(nm);
-    if (active) { const b = document.createElement('span'); b.className = 'badge sse'; b.textContent = 'Ativo'; title.append(b); }
-    const u = document.createElement('small'); u.textContent = [p.primary, p.secondary].filter(Boolean).join(' · '); meta.append(title, u);
-    const acts = document.createElement('div'); acts.className = 'acts';
+    const row = document.createElement('div'); row.className = 'list-item' + (active ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    const title = document.createElement('div'); title.className = 'item-name';
+    const nm = document.createElement('span'); nm.textContent = p.name; title.append(nm);
+    if (active) title.append(mkPill(t('badge_active', 'ATIVO'), 'sse'));
+    const u = document.createElement('div'); u.className = 'item-sub'; u.textContent = [p.primary, p.secondary].filter(Boolean).join(' · '); meta.append(title, u);
+    const acts = document.createElement('div'); acts.className = 'item-actions';
     if (!active) {
-      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = 'Ativar';
+      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = t('activate', 'Ativar');
       use.onclick = () => send({ntp_primary: p.primary, ntp_secondary: p.secondary || ''});
       acts.append(use);
     }
     if (!p.builtin) {
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = 'Excluir';
-      del.onclick = () => { if (!confirm(`Excluir "${p.name}"?`)) return; saveList('radarmash-ntp', loadList('radarmash-ntp').filter(x => x.id !== p.id)); renderNtp(); };
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = t('delete', 'Excluir');
+      del.onclick = () => { if (!confirm(`${t('delete', 'Excluir')} "${p.name}"?`)) return; saveList('radarmash-ntp', loadList('radarmash-ntp').filter(x => x.id !== p.id)); renderNtp(); };
       acts.append(del);
     }
     row.append(meta, acts); el.append(row);
   }
+}
+
+// ---------- Logo Providers ----------
+function allLogos() { return [...DEFAULT_LOGOS, ...loadList('radarmash-logos')]; }
+function renderLogos() {
+  const el = $('#logolist'); if (!el) return;
+  el.textContent = '';
+  const cur = cfg.logo_url || '';
+  let matched = false;
+  for (const p of allLogos()) {
+    const active = cur === p.url && cur !== '';
+    if (active) matched = true;
+    const row = document.createElement('div'); row.className = 'list-item' + (active ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    const title = document.createElement('div'); title.className = 'item-name';
+    const nm = document.createElement('span'); nm.textContent = p.nameKey ? t(p.nameKey, p.name) : p.name; title.append(nm);
+    if (active) title.append(mkPill(t('badge_active', 'ATIVO'), 'sse'));
+    const u = document.createElement('div'); u.className = 'item-sub'; u.textContent = p.url; meta.append(title, u);
+    const acts = document.createElement('div'); acts.className = 'item-actions';
+    if (!active) {
+      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = t('activate', 'Ativar');
+      use.onclick = () => send({logo_url: p.url, logos: true});
+      acts.append(use);
+    }
+    if (!p.builtin) {
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = t('delete', 'Excluir');
+      del.onclick = () => { if (!confirm(`${t('delete', 'Excluir')} "${p.name}"?`)) return; saveList('radarmash-logos', loadList('radarmash-logos').filter(x => x.id !== p.id)); renderLogos(); };
+      acts.append(del);
+    }
+    row.append(meta, acts); el.append(row);
+  }
+  if (cur && !matched) {
+    const row = document.createElement('div'); row.className = 'list-item active';
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    const title = document.createElement('div'); title.className = 'item-name';
+    const nm = document.createElement('span'); nm.textContent = cur; title.append(nm, mkPill(t('badge_active', 'ATIVO'), 'sse'));
+    meta.append(title); row.append(meta); el.append(row);
+  }
+}
+function submitLogo(activate) {
+  const name = $('#logoname').value.trim(), url = $('#logourlinput').value.trim();
+  if (!name || !/^https?:\/\/\S+$/.test(url) || !url.includes('{icao}') || url.length > 127) {
+    $('#logomsg').textContent = 'URL http(s):// com {icao} (máx. 127 chars).'; return;
+  }
+  const arr = loadList('radarmash-logos');
+  arr.push({id: 'logo-' + Date.now(), name, url, builtin: false});
+  saveList('radarmash-logos', arr);
+  if (activate) send({logo_url: url, logos: true}); else toast(t('saved_toast', 'Salvo'));
+  $('#logoform').hidden = true; renderLogos();
 }
 function submitNtp(activate) {
   const name = $('#ntpname').value.trim(), prim = $('#ntpprim').value.trim(), sec = $('#ntpsec').value.trim();
@@ -1788,8 +1897,8 @@ function describeFeedBadge(url, proto) {
   const wantsSse = proto === 'sse' || (proto === 'auto' && url.startsWith('http://') && url.includes('/stream'));
   if (wantsSse && url.startsWith('http://')) { b.textContent = 'SSE'; b.className = 'pill sse'; }
   else if (wantsSse && !url.startsWith('http://')) { b.textContent = 'HTTPS (HTTP)'; b.className = 'pill poll'; }
-  else if (url.startsWith('http://')) { b.textContent = 'HTTP LOCAL'; b.className = 'pill poll'; }
-  else { b.textContent = 'HTTPS'; b.className = 'pill'; }
+  else if (url.startsWith('http://')) { b.textContent = t('badge_http_local', 'HTTP LOCAL'); b.className = 'pill poll'; }
+  else { b.textContent = t('badge_https', 'HTTPS'); b.className = 'pill'; }
 }
 function syncRangeUi(val) {
   const v = Math.max(5, Math.min(400, Math.round(Number(val) || 40)));
@@ -1868,6 +1977,16 @@ function fill() {
   renderMaps();
   renderWx();
   renderNtp();
+  renderLogos();
+  if ($('#logobghex')) $('#logobghex').textContent = cfg.logo_bg_color || '#f0f4f2';
+  if ($('#logobgcolor')) $('#logobgcolor').disabled = Number(cfg.logo_bg_style) === 1;
+  const rmask = Number(cfg.page_rot_mask ?? 15);
+  const rdwell = Array.isArray(cfg.page_dwell_s) && cfg.page_dwell_s.length === 4 ? cfg.page_dwell_s : [60, 10, 10, 10];
+  for (let i = 0; i < 4; i++) {
+    const ck = $(`#rotck${i}`), sc = $(`#rotsec${i}`);
+    if (ck) ck.checked = !!(rmask & (1 << i));
+    if (sc && document.activeElement !== sc) sc.value = String(rdwell[i]);
+  }
   loadClockInputs();
   if (cfg.range_km !== undefined) syncRangeUi(cfg.range_km);
 
@@ -1889,12 +2008,12 @@ function fill() {
   for (const el of $$('[data-time]')) if (el !== document.activeElement && cfg[el.dataset.time] !== undefined) el.value = hm(cfg[el.dataset.time]);
   $('#nighttimes').hidden = cfg.night !== 2;
   $('#nightrow').hidden = !cfg.night;
-  $('#keystate').textContent = cfg.api_key_set ? 'Chave ativa: alterações exigem autenticação.' : 'Sem chave: qualquer dispositivo na rede local pode alterar ajustes.';
+  $('#keystate').textContent = cfg.api_key_set ? t('key_active', 'Chave ativa') : t('key_none', 'Sem chave');
   $('#keyclear').hidden = !cfg.api_key_set;
   $('#hdrhost').textContent = location.host;
   if (document.activeElement !== $('#lat') && document.activeElement !== $('#lon') && cfg.home_set) { $('#lat').value = cfg.home_lat; $('#lon').value = cfg.home_lon; }
   if (pick.el) pickDraw();
-  $('#homehint').textContent = cfg.home_set ? '' : 'Nenhuma posição definida — exibindo tráfego de demonstração até salvar suas coordenadas.';
+  $('#homehint').textContent = cfg.home_set ? '' : t('no_home_hint', 'Nenhuma posição definida — exibindo demo.');
   updateApiExamples();
 }
 
@@ -2035,10 +2154,44 @@ function build() {
     prev.addEventListener('pointercancel', () => { drag = false; });
   }
 
-  // Logo quick presets
-  $('#logoproxy').onclick = () => { $('#logourl').value = 'http://192.168.1.20:8095/logos/{icao}.png'; send({logo_url: $('#logourl').value, logos: true}); };
-  $('#logogithub').onclick = () => { $('#logourl').value = 'https://raw.githubusercontent.com/sexym0nk3y/airline-logos/main/logos/{icao}.png'; send({logo_url: $('#logourl').value, logos: true}); };
-  $('#logooff').onclick = () => { $('#logourl').value = ''; send({logo_url: ''}); };
+  // Per-page automatic rotation inputs (no arbitrary max limit)
+  const rotgrid = $('#rotgrid');
+  if (rotgrid && !rotgrid.children.length) {
+    const pkeys = ['page_radar', 'page_weather', 'page_board', 'page_log'];
+    const pdefs = ['Radar', 'Clima', 'Painel', 'Registro'];
+    for (let i = 0; i < 4; i++) {
+      const wrap = document.createElement('div'); wrap.className = 'field';
+      const sw = document.createElement('label'); sw.className = 'sw';
+      const sp = document.createElement('span'); sp.dataset.i18n = pkeys[i]; sp.textContent = pdefs[i];
+      const box = document.createElement('span'); box.className = 'sw-box';
+      const ck = document.createElement('input'); ck.type = 'checkbox'; ck.id = 'rotck' + i;
+      ck.onchange = () => {
+        let mask = 0;
+        for (let k = 0; k < 4; k++) if ($('#rotck' + k).checked) mask |= (1 << k);
+        send({page_rot_mask: mask});
+      };
+      const tr = document.createElement('span'); tr.className = 'sw-track';
+      box.append(ck, tr); sw.append(sp, box);
+      const sec = document.createElement('input'); sec.type = 'number'; sec.min = '0'; sec.step = '1'; sec.id = 'rotsec' + i;
+      sec.placeholder = 's';
+      sec.onchange = () => {
+        const arr = [0, 1, 2, 3].map(k => Math.max(0, Math.floor(Number($('#rotsec' + k).value) || 0)));
+        send({page_dwell_s: arr});
+      };
+      wrap.append(sw, sec); rotgrid.append(wrap);
+    }
+  }
+  // Logo background presets & custom provider form
+  for (const b of $$('[data-logobg]')) b.onclick = () => {
+    const [st, col] = b.dataset.logobg.split(',');
+    send({logo_bg_style: Number(st), logo_bg_color: col});
+  };
+  if ($('#logobgcolor')) $('#logobgcolor').addEventListener('input', () => { $('#logobghex').textContent = $('#logobgcolor').value; });
+  $('#logoadd').onclick = () => { $('#logoname').value = ''; $('#logourlinput').value = ''; $('#logomsg').textContent = ''; $('#logoform').hidden = false; };
+  $('#logocancel').onclick = () => { $('#logoform').hidden = true; };
+  $('#logosave').onclick = () => submitLogo(false);
+  $('#logosaveuse').onclick = () => submitLogo(true);
+  $('#logodisable').onclick = () => send({logo_url: '', logos: false});
 
   // Provider form events
   $('#provadd').onclick = () => openProvForm(null);
@@ -2218,36 +2371,45 @@ async function status() {
   try {
     const s = await (await ask('/api/status')).json();
     const isSse = !!s.stream_active;
-    $('#modepill').textContent = !s.live ? 'DEMO' : isSse ? 'SSE AO VIVO' : 'HTTP POLL';
+    $('#modepill').textContent = !s.live ? t('badge_demo', 'DEMO') : isSse ? t('badge_sse_live', 'SSE AO VIVO') : t('badge_http_poll', 'HTTP POLL');
     $('#modepill').className = 'pill ' + (!s.live ? '' : isSse ? 'sse' : 'poll');
     const healthy = !s.live || (s.feed_age_s >= 0 && s.feed_age_s <= Math.max(10, (cfg.refresh_s || 5) * 3));
     $('#dot').className = 'dot ' + (healthy ? 'on' : '');
     $('#hdrsummary').textContent = s.live
-      ? `${s.aircraft} aeronaves · há ${s.feed_age_s >= 0 ? s.feed_age_s + 's' : '—'} · ${s.fps || 0} q/s`
-      : `Demonstração · ${s.fps || 0} q/s`;
+      ? `${s.aircraft} ${t('st_ac', 'ac')} · ${s.feed_age_s >= 0 ? s.feed_age_s + 's' : '—'} · ${s.fps || 0} fps`
+      : `${t('badge_demo', 'DEMO')} · ${s.fps || 0} fps`;
 
     $('#st-ac').textContent = s.aircraft ?? '—';
     $('#st-age').textContent = s.feed_age_s >= 0 ? s.feed_age_s + ' s' : '—';
-    $('#st-mode').textContent = s.live ? (isSse ? 'SSE' : 'HTTP') : 'Demo';
+    $('#st-mode').textContent = s.live ? (isSse ? 'SSE' : 'HTTP') : t('badge_demo', 'DEMO');
     $('#st-mode').className = 'v ' + (isSse ? 'mint' : '');
     $('#st-ev').textContent = s.feed_events ?? '—';
     $('#st-fps').textContent = s.fps ?? '—';
     $('#st-err').textContent = s.feed_errors ?? '0';
     $('#st-err').className = 'v ' + ((s.feed_errors || 0) > 0 ? 'warn' : '');
-    $('#failhint').textContent = s.fail_code ? `Última falha HTTP/SSE: código ${s.fail_code} (há ${s.fail_age_s} s)` : '';
+    $('#failhint').textContent = s.fail_code ? `${t('fail_http_prefix', 'HTTP/SSE:')} ${s.fail_code} (${s.fail_age_s} s)` : '';
+
+    const ntpMap = {offline: t('ntp_offline', 'Offline'), syncing: t('ntp_syncing', 'Syncing'), synced: t('ntp_synced', 'Synced'), error: t('ntp_error', 'Error')};
+    const otaMap = {'not checked': t('ota_not_checked', 'Not checked'), 'up to date': t('ota_up_to_date', 'Up to date'), 'available': t('ota_available', 'Available'), 'offline': t('ota_offline', 'Offline'), 'error': t('ota_error', 'Error'), 'invalid': t('ota_invalid', 'Invalid')};
+    const rp = $('#rotpill');
+    if (rp) {
+      if (!cfg.page_rot_enabled) { rp.textContent = t('badge_disabled', 'OFF'); rp.className = 'pill'; }
+      else if (s.page_rot_paused) { rp.textContent = t('rot_paused', 'Pausada'); rp.className = 'pill poll'; }
+      else { rp.textContent = t('rot_active', 'Ativa'); rp.className = 'pill sse'; }
+    }
 
     if (s.device) {
       $('#device').hidden = false; $('#simnote').hidden = true;
-      $('#st-ntp').textContent = s.ntp_state || '—';
+      $('#st-ntp').textContent = ntpMap[s.ntp_state] || s.ntp_state || '—';
       $('#st-ntpl').textContent = s.ntp_last_sync ? new Date(s.ntp_last_sync * 1000).toLocaleTimeString() : '—';
       $('#st-ntps').textContent = [s.ntp_primary, s.ntp_secondary].filter(Boolean).join(' · ') || '—';
-      if (s.ota_latest) $('#otastat').textContent = s.ota_update_avail ? `Disponível: ${s.ota_latest}` : (s.ota_check_status || '');
-      $('#hdrver').textContent = 'v' + s.version + (s.confirmed ? '' : ' • teste');
-      $('#fw').textContent = s.version + (s.confirmed ? '' : ' (teste)');
-      $('#parts').textContent = `${s.running} · ini ${s.boot} · res ${s.other}`;
-      $('#net').textContent = s.wifi ? `${s.wifi} (${s.rssi} dBm)` : 'não conectado';
+      if (s.ota_latest || s.ota_check_status) $('#otastat').textContent = s.ota_update_avail ? `${t('ota_available', 'Available')}: ${s.ota_latest}` : (otaMap[s.ota_check_status] || s.ota_check_status || '');
+      $('#hdrver').textContent = 'v' + s.version + (s.confirmed ? '' : ` • ${t('trial_tag', 'teste')}`);
+      $('#fw').textContent = s.version + (s.confirmed ? '' : ` (${t('trial_tag', 'teste')})`);
+      $('#parts').textContent = `${s.running} · ${s.boot} · ${s.other}`;
+      $('#net').textContent = s.wifi ? `${s.wifi} (${s.rssi} dBm)` : t('wifi_not_connected', 'não conectado');
       $('#keeprow').hidden = !!s.confirmed;
-      $('#bootnote').textContent = s.confirmed ? '' : 'Firmware em modo teste: reiniciar sem confirmar retorna ao slot anterior.';
+      $('#bootnote').textContent = s.confirmed ? '' : `${t('trial_tag', 'teste')}: rollback ${s.boot}`;
       $('#st-heap').textContent = s.heap ? Math.round(s.heap / 1024) + ' KB' : '—';
       $('#st-hmin').textContent = s.heap_min ? Math.round(s.heap_min / 1024) + ' KB' : '—';
       $('#st-psram').textContent = s.psram_free ? (s.psram_free / 1048576).toFixed(2) + ' MB' : '—';
@@ -2257,14 +2419,15 @@ async function status() {
       $('#st-maperr').textContent = s.map_tile_failures ?? '0';
       $('#st-look').textContent = s.lookups ?? '0';
     } else {
-      $('#device').hidden = true; $('#simnote').hidden = false; $('#hdrver').textContent = 'simulador';
+      $('#device').hidden = true; $('#simnote').hidden = false; $('#hdrver').textContent = t('sim_label', 'simulador');
     }
-    if (s.page) $('#pagenow').textContent = 'exibindo: ' + s.page + (s.night ? ' · noturno' : '');
+    const pageMap = {radar: t('page_radar', 'Radar'), weather: t('page_weather', 'Clima'), board: t('page_board', 'Painel'), log: t('page_log', 'Registro')};
+    if (s.page) $('#pagenow').textContent = `${t('showing_label', 'exibindo')}: ${pageMap[s.page] || s.page}${s.night ? ' · ' + t('night_tag', 'noturno') : ''}`;
     if (s.range_km && document.activeElement !== $('#rangenum') && document.activeElement !== $('#rangeslider')) {
       cfg.range_km = s.range_km; syncRangeUi(s.range_km);
     }
   } catch (e) {
-    $('#hdrsummary').textContent = 'Sem comunicação';
+    $('#hdrsummary').textContent = t('no_comm', 'Sem comunicação');
     $('#dot').className = 'dot err';
   }
 }

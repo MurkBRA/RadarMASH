@@ -54,7 +54,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.6.0-murk.2"
+#define FW_VERSION "0.7.0-murk.1"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -2139,7 +2139,9 @@ static void hStatus() {
   j += ",\"fs\":" + String(fs_ok ? "true" : "false") + ",\"cache_files\":" + String(cache_files) + ",\"cache_kb\":" + String(cache_bytes / 1024) + ",\"cache_hits\":" + String(cache_hits);
   j += ",\"cache_writes\":" + String(cache_writes) + ",\"cache_evictions\":" + String(cache_evictions) + ",\"fs_free_kb\":" + String(fs_ok ? (unsigned)(fs_free_bytes / 1024) : 0);
   j += ",\"emergency\":\"" + String(watch.have ? watch.target.callsign : "") + "\",\"away\":" + String(watch.away ? "true" : "false") + ",\"watch_polls\":" + String(watch_polls) + ",\"why_home\":\"" + String(watch.why_home) + "\"";
-  j += ",\"page\":\"" + String(pageName((Page)radar.page)) + "\",\"night\":" + String(night_now ? "true" : "false") + ",\"weather\":" + String(pages.wx.have ? "true" : "false") +
+  j += ",\"page\":\"" + String(pageName((Page)radar.page)) + "\",\"page_rot_paused\":" + String(radar.rot_btn_paused ? "true" : "false") +
+       ",\"page_elapsed_s\":" + String((unsigned long)radar.page_elapsed_s) +
+       ",\"night\":" + String(night_now ? "true" : "false") + ",\"weather\":" + String(pages.wx.have ? "true" : "false") +
        ",\"weather_fetches\":" + String(weather_fetches) + ",\"sightings\":" + String(pages.seen.n) + ",\"key_set\":" + String(api_key_now[0] ? "true" : "false");
   j += ",\"zone_min\":" + String(zone_known ? zone_min : -9999);
   j += ",\"flash_quad\":" + String(flash_mode::fourWire() ? "true" : "false");
@@ -2398,7 +2400,8 @@ void setup() {
   free_q = xQueueCreate(STRIPS, sizeof(uint8_t)); work_q = xQueueCreate(STRIPS, sizeof(StripJob));
   for (uint8_t i = 0; i < STRIPS; i++) xQueueSend(free_q, &i, 0);
   xTaskCreatePinnedToCore(senderTask, "send", 4096, nullptr, 1, nullptr, 0);   // same priority as the feed task, so they share the core
-  snprintf(boot_note, sizeof boot_note, have_wifi ? "joining Wi-Fi" : "starting");
+  snprintf(boot_note, sizeof boot_note, have_wifi ? (radar.set.lang == Lang::PtBr ? "conectando Wi-Fi" : radar.set.lang == Lang::Es ? "conectando Wi-Fi" : "joining Wi-Fi")
+                                                   : (radar.set.lang == Lang::PtBr ? "iniciando" : radar.set.lang == Lang::Es ? "iniciando" : "starting"));
   drawFrame(!live_mode);
   ledcAttach(PIN_BL, 20000, 10); setBacklight(brightness);   // the light is off until driven: nothing else turns it on after a cold start
 
@@ -2504,13 +2507,17 @@ void loop() {
   if (press == Press::Reset) {                               // five quick presses: forget the control key
     Lock lock;
     cfg.api_key[0] = 0; api_key_now[0] = 0;
-    visitors.say("Control key", "removed", now, 6000);
+    visitors.say(radar.set.lang == Lang::PtBr ? "Chave controle" : radar.set.lang == Lang::Es ? "Clave control" : "Control key",
+                 radar.set.lang == Lang::PtBr ? "removida" : radar.set.lang == Lang::Es ? "eliminada" : "removed", now, 6000);
     markDirty();
   } else if (press != Press::None) {
     { Lock lock; doPress(press, radar, watch, now); }
     if (press == Press::Long) markDirty();                   // the range is a setting
   }
-  if (button.heldMs(now) > 8000) { snprintf(boot_note, sizeof boot_note, "back to other firmware"); drawFrame(!live_mode); delay(150); goHome(); }
+  if (button.heldMs(now) > 8000) {
+    snprintf(boot_note, sizeof boot_note, "%s", radar.set.lang == Lang::PtBr ? "voltando p/ outro fw" : radar.set.lang == Lang::Es ? "volviendo a otro fw" : "back to other firmware");
+    drawFrame(!live_mode); delay(150); goHome();
+  }
 
   drawFrame(!live_mode);
   if (still) delay(5);                                       // no sense racing round, keeping the feed from the radar lock

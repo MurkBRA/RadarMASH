@@ -160,6 +160,11 @@ struct Settings {
   bool page_weather = true;   // which pages a double press (or the page timer) goes round; the radar is always one
   bool page_board = true;
   bool page_log = true;
+  uint8_t logo_bg_style = 0;          // 0: solid logo_bg_color, 1: transparent (card/scope background)
+  uint32_t logo_bg_color = 0xF0F4F2;  // RGB24 logo backing colour (default soft-light)
+  bool page_rot_enabled = false;      // per-page automatic rotation loop
+  uint8_t page_rot_mask = 0x0F;       // bits 0..3: Radar, Weather, Board, Log
+  uint32_t page_dwell_s[CLOCK_PAGES] = {60, 10, 10, 10};   // seconds per page (uint32_t: no practical limit)
   MapStyle map_style = MapStyle::Dark;
   uint8_t map_brightness = 55;                // percent
   uint8_t max_aircraft = 10;                  // show at most this many, nearest home first (up to MAX_AIRCRAFT)
@@ -240,6 +245,10 @@ struct Radar {
   char qr_url[64] = "";                         // when non-empty, draws a scannable QR code card centred on screen
   uint8_t page = 0;                             // which page is showing (a Page; 0 is the radar)
   uint32_t page_since_ms = 0;
+  uint32_t page_sec_ms = 0;                     // last 1s boundary for per-page rotation (avoids millis wrap)
+  uint32_t page_elapsed_s = 0;                  // whole seconds spent on current page
+  uint32_t last_btn_ms = 0;                     // last physical/API button press (pauses rotation for 1 min)
+  bool rot_btn_paused = false;                  // cleared after 1 min idle or returning to Radar
   const PageData *pages = nullptr;              // what the other pages draw from, owned by the caller; see pages.h
   char pin_hex[7] = "";                         // when set, the highlight stays on this aircraft instead of cycling
   float sweep_deg = 0;        // current sweep bearing

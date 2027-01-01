@@ -21,7 +21,8 @@ Config::Config() {
   snprintf(ntp_primary, sizeof ntp_primary, "pool.ntp.org");
   snprintf(ntp_secondary, sizeof ntp_secondary, "time.cloudflare.com");
   snprintf(hostname, sizeof hostname, "radarmash");
-  feed_key[0] = 0; map_key[0] = 0; weather_key[0] = 0; logo_url[0] = 0; board_airport[0] = 0; api_key[0] = 0; watchlist[0] = 0;
+  feed_key[0] = 0; map_key[0] = 0; weather_key[0] = 0; board_airport[0] = 0; api_key[0] = 0; watchlist[0] = 0;
+  snprintf(logo_url, sizeof logo_url, "%s", LOGO_DEFAULT_GITHUB);
   snprintf(visitor_types, sizeof visitor_types, "%s", VISITOR_TYPES);
 }
 
@@ -54,6 +55,10 @@ size_t configToJson(const Config &c, char *out, size_t n, bool for_saving) {
   o.add("\"map_style\":%d,\"map_brightness\":%d,\"max_aircraft\":%d,", (int)c.set.map_style, (int)c.set.map_brightness, (int)c.set.max_aircraft);
   o.add("\"map_detail\":%d,\"sweep_seconds\":%d,\"sweep_glow\":%d,", (int)c.set.map_detail, (int)c.set.sweep_seconds, (int)c.set.sweep_glow);
   o.add("\"credit_opacity\":%d,\"hud_opacity\":%d,\"label_limit\":%d,", (int)c.set.credit_opacity, (int)c.set.hud_opacity, (int)c.set.label_limit);
+  o.add("\"logo_bg_style\":%d,\"logo_bg_color\":\"#%06x\",", (int)c.set.logo_bg_style, (unsigned)(c.set.logo_bg_color & 0xFFFFFFu));
+  o.add("\"page_rot_mask\":%u,\"page_dwell_s\":[%u,%u,%u,%u],",
+        (unsigned)c.set.page_rot_mask, (unsigned)c.set.page_dwell_s[0], (unsigned)c.set.page_dwell_s[1],
+        (unsigned)c.set.page_dwell_s[2], (unsigned)c.set.page_dwell_s[3]);
   o.add("\"card_opacity\":%d,\"card_seconds\":%d,\"card_pause_s\":%d,", (int)c.set.card_opacity, (int)c.set.card_seconds, (int)c.set.card_pause_s);
   o.str("card_fields", c.set.card_fields);
   o.add("\"wx_mask\":%u,\"alert_mask\":%u,\"alert_seconds\":%d,\"start_page\":%d,",
@@ -235,6 +240,20 @@ bool configFromJson(const char *text, size_t len, Config &c) {
   if (getNum(root, "sweep_seconds", 2, 30, d)) c.set.sweep_seconds = (uint8_t)d;
   if (getNum(root, "sweep_glow", 0, 100, d)) c.set.sweep_glow = (uint8_t)d;
   if (getNum(root, "credit_opacity", 0, 100, d)) c.set.credit_opacity = (uint8_t)d;
+  if (getNum(root, "logo_bg_style", 0, 1, d)) c.set.logo_bg_style = (uint8_t)d;
+  getColor24(root, "logo_bg_color", c.set.logo_bg_color);
+  if (getNum(root, "page_rot_mask", 0, 15, d)) c.set.page_rot_mask = (uint8_t)d;
+  json::Span pds;
+  if (json::member(root, "page_dwell_s", pds) && json::isArray(pds)) {
+    const char *it = nullptr;
+    json::Span elem;
+    for (int i = 0; i < CLOCK_PAGES && json::element(pds, it, elem); i++) {
+      double dv;
+      if (json::number(elem, dv) && isfinite(dv)) {
+        c.set.page_dwell_s[i] = dv <= 0 ? 0u : dv >= 4294967295.0 ? 4294967295u : (uint32_t)dv;
+      }
+    }
+  }
   if (getNum(root, "hud_opacity", 0, 100, d)) c.set.hud_opacity = (uint8_t)d;
   if (getNum(root, "label_limit", 0, MAX_AIRCRAFT, d)) c.set.label_limit = (uint8_t)d;
   if (getNum(root, "card_opacity", 30, 100, d)) c.set.card_opacity = (uint8_t)d;

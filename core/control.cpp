@@ -28,9 +28,12 @@ Press Button::feed(bool pressed, uint32_t now) {
 void setPage(Radar &r, Page p, uint32_t now) {
   r.page = (uint8_t)((int)p < (int)Page::Count ? p : Page::Radar);
   r.page_since_ms = now;
+  r.page_sec_ms = now;
+  r.page_elapsed_s = 0;
 }
 
 void doPress(Press p, Radar &r, Watch &w, uint32_t now) {
+  const uint8_t prev_page = r.page;
   switch (p) {
     case Press::Short:
       if (w.press(r, now)) setPage(r, Page::Radar, now);              // going to look at an emergency, or coming home
@@ -43,10 +46,63 @@ void doPress(Press p, Radar &r, Watch &w, uint32_t now) {
       break;
     default: break;
   }
+  if (p == Press::Short || p == Press::Double || p == Press::Long) {
+    if (r.page == (uint8_t)Page::Radar && prev_page != (uint8_t)Page::Radar) {
+      // Returning to Radar restarts the automatic rotation loop cleanly.
+      r.rot_btn_paused = false;
+      r.page_since_ms = now;
+      r.page_sec_ms = now;
+      r.page_elapsed_s = 0;
+    } else {
+      r.rot_btn_paused = true;
+      r.last_btn_ms = now;
+    }
+  }
+}
+
+static int nextRotPage(const Settings &s, int cur) {
+  for (int step = 1; step <= CLOCK_PAGES; step++) {
+    int p = (cur + step) % CLOCK_PAGES;
+    if (((s.page_rot_mask >> p) & 1) && s.page_dwell_s[p] > 0) return p;
+  }
+  return -1;
 }
 
 void pageTick(Radar &r, const Watch &w, int cycle_s, uint32_t now) {
-  if (cycle_s <= 0 || w.away || w.alerting()) { if (cycle_s <= 0) r.page_since_ms = now; return; }
+  if (w.away || w.alerting()) { r.page_sec_ms = now; r.page_since_ms = now; return; }
+  if (r.rot_btn_paused) {
+    if ((int32_t)(now - r.last_btn_ms) >= 60000) {
+      // 1 minute without pressing any button: resume loop cleanly.
+      r.rot_btn_paused = false;
+      r.page_sec_ms = now;
+      r.page_since_ms = now;
+      r.page_elapsed_s = 0;
+    } else {
+      r.page_sec_ms = now;
+      r.page_since_ms = now;
+      return;
+    }
+  }
+  if (r.set.page_rot_enabled) {
+    const int cur = r.page < CLOCK_PAGES ? r.page : 0;
+    const bool cur_ok = (((r.set.page_rot_mask >> cur) & 1) != 0) && r.set.page_dwell_s[cur] > 0;
+    if (!cur_ok) {
+      int np = nextRotPage(r.set, cur);
+      if (np >= 0) setPage(r, (Page)np, now);
+      return;
+    }
+    if (!r.page_sec_ms) r.page_sec_ms = now;
+    uint32_t diff = now - r.page_sec_ms;
+    if (diff > 5000UL) { r.page_sec_ms = now; r.page_elapsed_s++; }
+    else while (diff >= 1000UL) { r.page_sec_ms += 1000UL; r.page_elapsed_s++; diff -= 1000UL; }
+    if (r.page_elapsed_s >= r.set.page_dwell_s[cur]) {
+      int np = nextRotPage(r.set, cur);
+      if (np >= 0) setPage(r, (Page)np, now);
+      else { r.page_elapsed_s = 0; r.page_sec_ms = now; }
+    }
+    return;
+  }
+  if (cycle_s <= 0) { r.page_since_ms = now; return; }
   if (now - r.page_since_ms >= (uint32_t)cycle_s * 1000UL) setPage(r, nextPage(r.set, (Page)r.page), now);
 }
 

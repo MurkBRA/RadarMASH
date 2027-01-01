@@ -24,7 +24,6 @@ static const uint32_t CYCLE_MS = 5000;
 static const Color COL_RING = rgb(0, 120, 60), COL_TEXT_DIM = rgb(0, 150, 80), COL_SWEEP = rgb(140, 255, 190);
 static const Color COL_BLIP = rgb(255, 190, 60), COL_MIL = rgb(255, 110, 90), COL_LABEL = rgb(230, 230, 230), COL_SEL = rgb(255, 240, 80);
 static const Color COL_CARD = rgb(0, 14, 8), COL_ROUTE = rgb(120, 220, 255), COL_EMERG = rgb(255, 50, 40);
-static const Color COL_BADGE = rgb(240, 244, 242), COL_BADGE_EDGE = rgb(175, 195, 188);
 static const int LOGO_PANE_W = LOGO_SIZE + 6;                        // left soft-light emblem compartment inside tag card
 
 // atan2 accurate to about 0.01 rad; plenty for a sweep trail and much cheaper than the library call per pixel
@@ -58,7 +57,7 @@ const Toggle TOGGLES[] = {
   {"page_board", "Airport board page", &Settings::page_board}, {"page_log", "Overhead log page", &Settings::page_log},
   {"time_12h", "12-hour clock", &Settings::time_12h}, {"show_vectors", "Heading vectors", &Settings::show_vectors},
   {"compact_card", "Compact card", &Settings::compact_card}, {"card_auto", "Auto-show card", &Settings::card_auto},
-  {"alt_geom", "Geometric altitude", &Settings::alt_geom},
+  {"alt_geom", "Geometric altitude", &Settings::alt_geom}, {"page_rot_enabled", "Page auto-rotation", &Settings::page_rot_enabled},
 };
 const int TOGGLE_COUNT = (int)(sizeof TOGGLES / sizeof TOGGLES[0]);
 
@@ -634,7 +633,8 @@ void Radar::layoutLabels() const {
   uint32_t key = 2166136261u;
   auto mixin = [&key](uint32_t v) { key = (key ^ v) * 16777619u; };
   mixin(now_ms); mixin((uint32_t)count); mixin((uint32_t)selected); mixin((uint32_t)(range_km * 16)); mixin(set.font);
-  mixin((uint32_t)set.units ^ ((uint32_t)set.units_split << 4) ^ ((uint32_t)set.temp_unit << 5) ^ ((uint32_t)set.wind_unit << 6) ^ ((uint32_t)set.dist_unit << 8) ^ ((uint32_t)set.alt_unit << 10) ^ ((uint32_t)set.speed_unit << 12) ^ ((uint32_t)set.label_limit << 14) ^ ((uint32_t)set.time_12h << 22));
+  mixin((uint32_t)set.units ^ ((uint32_t)set.units_split << 4) ^ ((uint32_t)set.temp_unit << 5) ^ ((uint32_t)set.wind_unit << 6) ^ ((uint32_t)set.dist_unit << 8) ^ ((uint32_t)set.alt_unit << 10) ^ ((uint32_t)set.speed_unit << 12) ^ ((uint32_t)set.label_limit << 14) ^ ((uint32_t)set.time_12h << 22) ^ ((uint32_t)set.logo_bg_style << 23));
+  mixin(set.logo_bg_color);
   const ClockCfg &rck = clockFor(set, 0);
   mixin((set.labels ? 1u : 0) | (set.altitude ? 2u : 0) | (set.tag ? 4u : 0) | (set.tag_route ? 8u : 0) | (set.tag_type ? 16u : 0) |
         (set.tag_level ? 32u : 0) | (set.tag_speed ? 64u : 0) | (set.declutter ? 128u : 0) | (set.logos ? 256u : 0) | (set.card ? 512u : 0) |
@@ -806,10 +806,13 @@ static void drawRoundedBorder(Canvas &c, int x, int y, int w, int h, Color edge,
   c.blendRect(x + w - 1, y + 1, 1, h - 2, edge, alpha);
 }
 
-static void drawLogoBadge(Canvas &c, const Logo &l, int x, int y, int pad) {
-  const int bw = LOGO_SIZE + pad * 2;
-  c.blendRect(x + 1, y + 1, bw - 2, bw - 2, COL_BADGE, 255);
-  drawRoundedBorder(c, x, y, bw, bw, COL_BADGE_EDGE, 255);
+static void drawLogoBadge(Canvas &c, const Settings &set, const Logo &l, int x, int y, int pad) {
+  if (set.logo_bg_style == 0) {
+    const int bw = LOGO_SIZE + pad * 2;
+    const Color bg = rgb24(set.logo_bg_color);
+    c.blendRect(x + 1, y + 1, bw - 2, bw - 2, bg, 255);
+    drawRoundedBorder(c, x, y, bw, bw, dim(bg, 0.72f), 255);
+  }
   drawLogo(c, l, x + pad, y + pad);
 }
 
@@ -822,9 +825,14 @@ static void drawTag(Canvas &c, const Settings &set, const Aircraft &a, int bx, i
   int tx = bx + 7;
   const int ty_start = by + (h - text_h) / 2;
   if (logo) {
-    c.blendRect(bx + 1, by + 1, LOGO_PANE_W, h - 2, COL_BADGE, 255);
-    c.blendRect(bx + 1 + LOGO_PANE_W, by + 1, 1, h - 2, COL_SEL, 210);
-    c.blendRect(bx + 2 + LOGO_PANE_W, by + 1, w - 3 - LOGO_PANE_W, h - 2, COL_CARD, 232);
+    if (set.logo_bg_style == 0) {
+      c.blendRect(bx + 1, by + 1, LOGO_PANE_W, h - 2, rgb24(set.logo_bg_color), 255);
+      c.blendRect(bx + 1 + LOGO_PANE_W, by + 1, 1, h - 2, COL_SEL, 210);
+      c.blendRect(bx + 2 + LOGO_PANE_W, by + 1, w - 3 - LOGO_PANE_W, h - 2, COL_CARD, 232);
+    } else {
+      c.blendRect(bx + 1, by + 1, w - 2, h - 2, COL_CARD, 232);
+      c.blendRect(bx + 1 + LOGO_PANE_W, by + 3, 1, h - 6, COL_RING, 160);
+    }
     drawLogo(c, *logo, bx + 1 + (LOGO_PANE_W - LOGO_SIZE) / 2, by + (h - LOGO_SIZE) / 2);
     tx = bx + 2 + LOGO_PANE_W + 6;
   } else {
@@ -989,7 +997,7 @@ static void drawCard(Canvas &c, const Radar &r, const Aircraft &a, bool at_top, 
   if (logo && !set.compact_card) {                                   // the logo sits in a soft-light badge beside the route, the pair centred
     const int badge = LOGO_SIZE + 4;
     const int w = Canvas::textWidth(line, route_sz), x0 = 180 - (badge + 10 + w) / 2;
-    drawLogoBadge(c, *logo, x0, y + medium + lineHeight(route_sz) / 2 - badge / 2, 2);
+    drawLogoBadge(c, set, *logo, x0, y + medium + lineHeight(route_sz) / 2 - badge / 2, 2);
     c.text(x0 + badge + 10, y + medium, line, route_sz, COL_ROUTE);
   } else c.textCentred(180, y + medium, line, route_sz, COL_ROUTE);
   // Render chosen fields cleanly in up to 2 concise lines (max 6 items).
