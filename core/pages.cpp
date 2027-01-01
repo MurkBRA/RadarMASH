@@ -205,10 +205,9 @@ void formatClockTime(char *out, size_t n, int clock_min, bool utc, bool time_12h
   if (clock_min < 0) { snprintf(out, n, "--:--"); return; }
   int h = (clock_min / 60) % 24, m = clock_min % 60;
   if (time_12h) {
-    bool pm = h >= 12;
     int h12 = h % 12;
     if (h12 == 0) h12 = 12;
-    snprintf(out, n, "%d:%02d%c%s", h12, m, pm ? 'p' : 'a', utc ? "Z" : "");
+    snprintf(out, n, "%02d:%02d%s", h12, m, utc ? "Z" : "");
   } else {
     snprintf(out, n, "%02d:%02d%s", h, m, utc ? "Z" : "");
   }

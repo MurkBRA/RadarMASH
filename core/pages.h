@@ -55,7 +55,7 @@ bool parseWeatherAuto(const char *format, const char *text, size_t len, Weather 
 // Reads the latest past radar tile path from RainViewer's public weather-maps.json.
 bool parseRainViewerLatest(const char *text, size_t len, char host[64], char path[96], long long &ts);
 const char *weatherText(int code, Lang lang = Lang::En);   // "Light rain" / "Chuva fraca"; "" for a code not known
-// Format clock minutes as "14:05", "14:05Z", "2:05p", or "2:05pZ".
+// Format clock minutes as "14:05", "14:05Z", "03:30", or "03:30Z".
 void formatClockTime(char *out, size_t n, int clock_min, bool utc, bool time_12h);
 // Effective map style considering Settings::map_schedule (0 manual, 1 local time, 2 sunrise/sunset).
 MapStyle effectiveMapStyle(const Settings &s, int clock_min, const Weather &wx);

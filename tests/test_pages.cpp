@@ -289,9 +289,12 @@ TEST(v060_weather_openweather_rainviewer_clock_and_qr) {
 
   // Clock 12h/24h formatting
   char cb[16];
-  formatClockTime(cb, sizeof cb, 0, false, true); CHECK(strcmp(cb, "12:00a") == 0);
-  formatClockTime(cb, sizeof cb, 12 * 60 + 5, false, true); CHECK(strcmp(cb, "12:05p") == 0);
+  formatClockTime(cb, sizeof cb, 0, false, true); CHECK(strcmp(cb, "12:00") == 0);
+  formatClockTime(cb, sizeof cb, 3 * 60 + 30, false, true); CHECK(strcmp(cb, "03:30") == 0);
+  formatClockTime(cb, sizeof cb, 12 * 60 + 5, false, true); CHECK(strcmp(cb, "12:05") == 0);
+  formatClockTime(cb, sizeof cb, 15 * 60 + 30, false, true); CHECK(strcmp(cb, "03:30") == 0);
   formatClockTime(cb, sizeof cb, 14 * 60 + 30, true, false); CHECK(strcmp(cb, "14:30Z") == 0);
+  formatClockTime(cb, sizeof cb, 15 * 60 + 30, true, true); CHECK(strcmp(cb, "03:30Z") == 0);
 
   // Map schedule switching
   Settings ms;

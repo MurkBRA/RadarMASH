@@ -597,7 +597,8 @@ static inline int clockSizeOf(const ClockCfg &ck) { return ck.size < 10 ? 10 : c
 static inline int clampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static Box clockBox(const ClockCfg &ck, bool utc, bool time_12h = false) {
   const int sz = clockSizeOf(ck), cx = clampInt(ck.x, 0, SCREEN_W - 1), cy = clampInt(ck.y, 0, SCREEN_H - 1);
-  const char *sample = time_12h ? (utc ? "12:00pZ" : "12:00p") : (utc ? "00:00Z" : "00:00");
+  (void)time_12h;
+  const char *sample = utc ? "00:00Z" : "00:00";
   const int w = Canvas::textScaledWidth(sample, sz), h = sz;
   const int pad = ck.style == 0 ? 4 : ck.style == 2 ? 1 : 0;
   return Box{cx - w / 2 - pad, cy, cx + (w + 1) / 2 + pad, cy + h + (ck.style == 0 ? 4 : ck.style == 2 ? 2 : 0)};
