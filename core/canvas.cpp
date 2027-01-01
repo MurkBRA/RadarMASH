@@ -119,48 +119,37 @@ HOT void Canvas::line(float xa, float ya, float xb, float yb, Color c, int alpha
   if (record || plan) {
     const uint32_t h = record ? shape(5, c, alpha, xa, ya, xb, yb) : 0;
     const float dx = xb - xa, dy = yb - ya, len = fmaxf(fabsf(dx), fabsf(dy));
-    if (len < CELL_W || len > 2 * SCREEN_W) {
-      if (skip(clampInt(fminf(xa, xb) - 2, -9, SCREEN_W + 9), clampInt(fminf(ya, yb) - 2, -9, SCREEN_H + 9),
-               clampInt(fmaxf(xa, xb) + 3, -9, SCREEN_W + 9), clampInt(fmaxf(ya, yb) + 3, -9, SCREEN_H + 9), h)) return;
-    } else {
-      // A long line is noted piece by piece, or a slanting one would claim the whole rectangle it crosses.
-      const int n = (int)(len / CELL_W) + 1;
-      const float inv_n = 1.0f / (float)n;
-      const float sx = dx * inv_n, sy = dy * inv_n;
-      bool nothing = true;
-      float px0 = xa, py0 = ya;
-      for (int i = 0; i < n; i++) {
-        const float px1 = (i + 1 >= n) ? xb : (px0 + sx);
-        const float py1 = (i + 1 >= n) ? yb : (py0 + sy);
-        if (!skip(clampInt(fminf(px0, px1) - 2, -9, SCREEN_W + 9), clampInt(fminf(py0, py1) - 2, -9, SCREEN_H + 9),
-                  clampInt(fmaxf(px0, px1) + 3, -9, SCREEN_W + 9), clampInt(fmaxf(py0, py1) + 3, -9, SCREEN_H + 9), h)) { nothing = false; break; }
-        px0 = px1; py0 = py1;
-      }
-      if (nothing) return;
+    // A long line is noted piece by piece, or a slanting one would claim the whole rectangle it crosses.
+    const int n = len < CELL_W ? 1 : len > 2 * SCREEN_W ? 0 : (int)(len / CELL_W) + 1;
+    const float inv_n = n ? 1.0f / (float)n : 0.0f;
+    const float sx = dx * inv_n, sy = dy * inv_n;
+    bool nothing = true;
+    float px0 = xa, py0 = ya;
+    for (int i = 0; i < n || (n == 0 && i == 0); i++) {
+      const float px1 = (i + 1 >= n) ? xb : (px0 + sx);
+      const float py1 = (i + 1 >= n) ? yb : (py0 + sy);
+      if (!skip(clampInt(fminf(px0, px1) - 2, -9, SCREEN_W + 9), clampInt(fminf(py0, py1) - 2, -9, SCREEN_H + 9),
+                clampInt(fmaxf(px0, px1) + 3, -9, SCREEN_W + 9), clampInt(fmaxf(py0, py1) + 3, -9, SCREEN_H + 9), h)) { nothing = false; break; }
+      px0 = px1; py0 = py1;
     }
+    if (nothing) return;
   }
   bool steep = fabsf(yb - ya) > fabsf(xb - xa);
   if (steep) { float t = xa; xa = ya; ya = t; t = xb; xb = yb; yb = t; }
   if (xa > xb) { float t = xa; xa = xb; xb = t; t = ya; ya = yb; yb = t; }
   float dx = xb - xa, grad = dx < 1e-6f ? 0 : (yb - ya) / dx;
   // only the part of the major axis that can be on screen (both axes are 360 long)
-  int xs = clampInt(floorf(xa + 0.5f), -1, SCREEN_W);
-  int xe = clampInt(floorf(xb + 0.5f), -1, SCREEN_W);
-  const int top = y0, end = y0 + rows;
-  if (steep && xe >= end) xe = end - 1;
-  if (xs > xe) return;
+  int xs = clampInt(floorf(xa + 0.5f), -1, SCREEN_W), xe = clampInt(floorf(xb + 0.5f), -1, SCREEN_W);
   float y = ya + grad * (xs - xa);
   // the same pixels as blend() would give, written straight into this strip's rows
   auto put = [c](uint16_t *p, int a) { if (a > 0) *p = a >= 255 ? c : mix(*p, c, a); };
-  const bool full_alpha = (alpha >= 255);
+  const int top = y0, end = y0 + rows;
   for (int x = xs; x <= xe; x++, y += grad) {
-    if (steep && x < top) continue;
     if (!(y > -2.0f && y < SCREEN_W + 1.0f)) continue;
     int yi = y >= 0.0f ? (int)y : (int)floorf(y);
-    if (!steep && (yi + 1 < top || yi >= end)) continue;
+    if (steep ? x < top || x >= end : yi + 1 < top || yi >= end) continue;
     int a = (int)((y - yi) * 255);
-    int a0 = full_alpha ? (255 - a) : div255((255 - a) * alpha);
-    int a1 = full_alpha ? a : div255(a * alpha);
+    int a0 = div255((255 - a) * alpha), a1 = div255(a * alpha);
     if (steep) {
       uint16_t *r = row(x);
       if (yi >= 0 && yi < SCREEN_W) put(r + yi, a0);

@@ -416,20 +416,11 @@ HOT static void drawScopeCached(Canvas &c, const ScopeCache &cache, bool sweep, 
     scope_copy_cy += t1 - t0;
     if (!trail_row) continue;
     const uint16_t *bearing = cache.bearing + y * SCREEN_W;
-    const unsigned max_step = (unsigned)TRAIL_STEPS;
     scope_trail_px += x1 - x0 + 1;
-    if (fuse) {
-      for (int x = x0; x <= x1; x++) {
-        unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
-        if (behind > max_step) behind = max_step;
-        row[x] = (uint16_t)trailed(bg[x], trail[behind]);
-      }
-    } else {
-      for (int x = x0; x <= x1; x++) {
-        unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
-        if (behind > max_step) behind = max_step;
-        row[x] = (uint16_t)trailed(row[x], trail[behind]);
-      }
+    for (int x = x0; x <= x1; x++) {                                // no tests: past the trail the table adds nothing
+      unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
+      if (behind > (unsigned)TRAIL_STEPS) behind = TRAIL_STEPS;
+      row[x] = (uint16_t)trailed(fuse ? bg[x] : row[x], trail[behind]);
     }
     scope_trail_cy += CYCLES() - t1;
   }
