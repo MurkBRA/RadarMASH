@@ -54,7 +54,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.7.0-murk.3"
+#define FW_VERSION "0.7.0-murk.4"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -1201,25 +1201,35 @@ static void blendRainOverlay(MapImage &img, double lat, double lon, float range_
         const double km_per_px = (double)range_km / RADAR_RADIUS;
         const double kx = 111.32 * cos(lat * 3.14159265358979 / 180.0);
         const int op = constrain((int)rain_opacity_cfg, 10, 100);
+        static int16_t rain_sx[SCREEN_W];
+        const double base_x = (double)tx * TILE_SIZE, base_y = (double)ty * TILE_SIZE;
+        for (int x = 0; x < SCREEN_W; x++) {
+          const int sx = (int)floor(mercatorX(lon + (x - CENTRE) * km_per_px / kx, z) - base_x);
+          rain_sx[x] = (sx >= 0 && sx < TILE_SIZE) ? (int16_t)sx : -1;
+        }
+        const float r2_lim = RADAR_RADIUS * RADAR_RADIUS;
         for (int y = 0; y < SCREEN_H; y++) {
-          double my = mercatorY(lat + (CENTRE - y) * km_per_px / 110.57, z) - ty * TILE_SIZE;
-          int sy = (int)floor(my);
+          const int sy = (int)floor(mercatorY(lat + (CENTRE - y) * km_per_px / 110.57, z) - base_y);
           if (sy < 0 || sy >= TILE_SIZE) continue;
-          for (int x = 0; x < SCREEN_W; x++) {
-            float dx = x - CENTRE, dy = y - CENTRE;
-            if (dx * dx + dy * dy > RADAR_RADIUS * RADAR_RADIUS) continue;
-            double mx = mercatorX(lon + (x - CENTRE) * km_per_px / kx, z) - tx * TILE_SIZE;
-            int sx = (int)floor(mx);
-            if (sx < 0 || sx >= TILE_SIZE) continue;
-            const uint8_t *p = rain_rgba_buf + ((size_t)sy * TILE_SIZE + sx) * 4;
-            int a = p[3] * op / 100;
+          const float dy = y - CENTRE, dy2 = dy * dy;
+          if (dy2 > r2_lim) continue;
+          const float half = sqrtf(r2_lim - dy2);
+          const int xs = max(0, (int)ceilf(CENTRE - half));
+          const int xe = min(SCREEN_W - 1, (int)floorf(CENTRE + half));
+          const uint8_t *prow = rain_rgba_buf + (size_t)sy * TILE_SIZE * 4;
+          uint16_t *dst_row = img.px + y * SCREEN_W;
+          for (int x = xs; x <= xe; x++) {
+            const int sx = rain_sx[x];
+            if (sx < 0) continue;
+            const uint8_t *p = prow + (size_t)sx * 4;
+            const int a = p[3] * op / 100;
             if (a <= 4) continue;
-            uint16_t bg = img.px[y * SCREEN_W + x];
-            int br = (bg >> 11) << 3, bgc = ((bg >> 5) & 63) << 2, bb = (bg & 31) << 3;
-            int r = (br * (255 - a) + p[0] * a) / 255;
-            int g = (bgc * (255 - a) + p[1] * a) / 255;
-            int b = (bb * (255 - a) + p[2] * a) / 255;
-            img.px[y * SCREEN_W + x] = rgb(r, g, b);
+            const uint16_t bg = dst_row[x];
+            const int br = (bg >> 11) << 3, bgc = ((bg >> 5) & 63) << 2, bb = (bg & 31) << 3;
+            const int r = (br * (255 - a) + p[0] * a) / 255;
+            const int g = (bgc * (255 - a) + p[1] * a) / 255;
+            const int b = (bb * (255 - a) + p[2] * a) / 255;
+            dst_row[x] = rgb(r, g, b);
           }
         }
       }
@@ -1712,7 +1722,15 @@ static void hWifiPortal() {
   startPortal();
   server.send(200, "application/json", String("{\"ap\":\"") + ap_name + "\",\"minutes\":5}");
 }
-static void hWifiPage() { server.send_P(200, "text/html", WIFI_HTML); }
+static void sendHtmlGz(const uint8_t *gz, size_t len) {
+  static const char ETAG[] = "\"" FW_VERSION "\"";
+  server.sendHeader("ETag", ETAG);
+  server.sendHeader("Cache-Control", "no-cache");
+  if (server.header("If-None-Match") == ETAG) { server.send(304, "text/plain", ""); return; }
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, "text/html; charset=utf-8", (const char *)gz, len);
+}
+static void hWifiPage() { sendHtmlGz(WIFI_HTML_GZ, WIFI_HTML_GZ_LEN); }
 static void hWifiScan() {
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_FAILED || (server.hasArg("fresh") && n != WIFI_SCAN_RUNNING)) {
@@ -2112,45 +2130,69 @@ static void hStatus() {
   char net[33] = "", net_esc[80];
   savedWifi(net);
   jsonEscape(net, net_esc, sizeof net_esc);
-  Lock lock;
-  String j = "{\"device\":true,\"version\":\"" FW_VERSION "\"";
-  j += ",\"confirmed\":" + String(confirmed() ? "true" : "false");
-  j += ",\"live\":" + String(live_mode ? "true" : "false") + ",\"aircraft\":" + String(radar.count);
-  j += ",\"feed_age_s\":" + String(feed_ok_ms ? (long)((millis() - feed_ok_ms) / 1000) : -1L) + ",\"feed_error\":\"\"";
-  j += ",\"map_missing\":" + String(map_missing < 0 ? 0 : map_missing) + ",\"range_km\":" + String((int)radar.range_km) + ",\"fps\":" + String(fps);
-  j += ",\"running\":\"" + String(running_p->label) + "\",\"running_state\":" + String(runningState());
-  j += ",\"boot\":\"" + String(b ? b->label : "?") + "\",\"other\":\"" + String(other_p ? other_p->label : "none") + "\",\"arm_err\":" + String((int)arm_err);
-  j += ",\"frame_ms\":" + String(frame_ms) + ",\"frames\":" + String(frames) + ",\"brightness\":" + String(brightness);
-  j += ",\"feed_count\":" + String(feed_count) + ",\"feed_errors\":" + String(feed_errors) + ",\"feed_mode\":\"" + String(feed_is_sse ? "sse" : "poll") + "\",\"feed_proto\":\"" + String(feed_proto_cfg) + "\",\"feed_auth\":\"" + String(feed_auth_cfg) + "\",\"feed_key_set\":" + String(feed_key_cfg[0] ? "true" : "false") + ",\"map_key_set\":" + String(map_key_cfg[0] ? "true" : "false") + ",\"stream_active\":" + String(feed_is_sse ? "true" : "false") + ",\"feed_events\":" + String(sse_events) + ",\"lookups\":" + String(lookups) + ",\"second_opinions\":" + String(second_opinions) + ",\"routes_rejected\":" + String(routes_rejected);
-  j += ",\"home_set\":" + String(cfg.home_set ? "true" : "false") + ",\"wifi_saved\":" + String(known.count ? "true" : "false");
-  j += ",\"wifi\":\"" + String(WiFi.status() == WL_CONNECTED ? net_esc : "") + "\",\"portal\":" + String(portal ? "true" : "false") + ",\"ap\":\"" + String(ap_name) + "\"";
-  j += ",\"map\":" + String(radar.map ? "true" : "false") + ",\"map_zoom\":" + String(map_front ? map_front->zoom : -1);
-  j += ",\"map_tiles\":" + String(map_tiles_fetched) + ",\"map_tile_failures\":" + String(map_tiles_failed) + ",\"map_decode_failures\":" + String(map_decode_failed);
-  j += ",\"time_set\":" + String(time(nullptr) > 1700000000 ? "true" : "false") + ",\"verify_certs\":" + String(verify_certs ? "true" : "false");
-  j += ",\"ntp_state\":\"" + String(WiFi.status() != WL_CONNECTED ? "offline" : time(nullptr) > 1700000000 ? "synced" : "syncing") +
-       "\",\"ntp_last_sync\":" + String((long)ntp_last_sync) + ",\"ntp_primary\":\"" + String(ntp_primary_cfg) + "\",\"ntp_secondary\":\"" + String(ntp_secondary_cfg) + "\"";
-  j += ",\"weather_key_set\":" + String(weather_key_cfg[0] ? "true" : "false") + ",\"hostname\":\"" + String(hostname_cfg) + "\"";
-  j += ",\"rain_ready\":" + String(rain_path[0] ? "true" : "false") + ",\"rain_ts\":" + String((long)rain_ts) + ",\"sleeping\":" + String(displaySleeping() ? "true" : "false");
-  j += ",\"ota_auto_check\":" + String(ota_auto_check_cfg ? "true" : "false") + ",\"ota_update_avail\":" + String(ota_update_avail ? "true" : "false") +
-       ",\"ota_latest\":\"" + String(ota_latest) + "\",\"ota_check_status\":\"" + String(ota_check_status) + "\",\"ota_release_url\":\"" + String(ota_release_url) + "\"";
-  j += ",\"links_opened\":" + String(links_opened) + ",\"links_reused\":" + String(links_reused);
-  j += ",\"fail_code\":" + String(fail_code) + ",\"fail_age_s\":" + String(fail_ms ? (int)((millis() - fail_ms) / 1000) : -1);
-  j += ",\"logos\":" + String(logos_loaded) + ",\"logos_missing\":" + String(logos_missing);
-  j += ",\"fs\":" + String(fs_ok ? "true" : "false") + ",\"cache_files\":" + String(cache_files) + ",\"cache_kb\":" + String(cache_bytes / 1024) + ",\"cache_hits\":" + String(cache_hits);
-  j += ",\"cache_writes\":" + String(cache_writes) + ",\"cache_evictions\":" + String(cache_evictions) + ",\"fs_free_kb\":" + String(fs_ok ? (unsigned)(fs_free_bytes / 1024) : 0);
-  j += ",\"emergency\":\"" + String(watch.have ? watch.target.callsign : "") + "\",\"away\":" + String(watch.away ? "true" : "false") + ",\"watch_polls\":" + String(watch_polls) + ",\"why_home\":\"" + String(watch.why_home) + "\"";
-  j += ",\"page\":\"" + String(pageName((Page)radar.page)) + "\",\"page_rot_paused\":" + String(radar.rot_btn_paused ? "true" : "false") +
-       ",\"page_elapsed_s\":" + String((unsigned long)radar.page_elapsed_s) +
-       ",\"night\":" + String(night_now ? "true" : "false") + ",\"weather\":" + String(pages.wx.have ? "true" : "false") +
-       ",\"weather_fetches\":" + String(weather_fetches) + ",\"sightings\":" + String(pages.seen.n) + ",\"key_set\":" + String(api_key_now[0] ? "true" : "false");
-  j += ",\"zone_min\":" + String(zone_known ? zone_min : -9999);
-  j += ",\"flash_quad\":" + String(flash_mode::fourWire() ? "true" : "false");
-  j += ",\"panel_err\":" + String((int)panel_err) + ",\"cache\":" + String(radar.cache ? "true" : "false");
-  j += ",\"psram\":" + String(psramOk() ? "true" : "false") + ",\"psram_free\":" + String((unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-  j += ",\"reset_reason\":" + String((int)esp_reset_reason()) + ",\"uptime_ms\":" + String(millis());
-  j += ",\"heap\":" + String(ESP.getFreeHeap()) + ",\"heap_min\":" + String(ESP.getMinFreeHeap());
-  j += ",\"heap_block\":" + String((unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)) + ",\"rssi\":" + String(WiFi.RSSI()) + "}";
-  server.send(200, "application/json", j);
+  static char status_buf[2560];
+  const bool is_wifi = (WiFi.status() == WL_CONNECTED);
+  const bool time_ok = (time(nullptr) > 1700000000);
+  const char *ntp_st = !is_wifi ? "offline" : time_ok ? "synced" : "syncing";
+  const uint32_t now = millis();
+  int len = 0;
+  {
+    Lock lock;
+    len = snprintf(status_buf, sizeof status_buf,
+      "{\"device\":true,\"version\":\"" FW_VERSION "\""
+      ",\"confirmed\":%s,\"live\":%s,\"aircraft\":%d"
+      ",\"feed_age_s\":%ld,\"feed_error\":\"\""
+      ",\"map_missing\":%d,\"range_km\":%d,\"fps\":%lu"
+      ",\"running\":\"%s\",\"running_state\":%d"
+      ",\"boot\":\"%s\",\"other\":\"%s\",\"arm_err\":%d"
+      ",\"frame_ms\":%lu,\"frames\":%lu,\"brightness\":%d"
+      ",\"feed_count\":%d,\"feed_errors\":%d,\"feed_mode\":\"%s\",\"feed_proto\":\"%s\",\"feed_auth\":\"%s\""
+      ",\"feed_key_set\":%s,\"map_key_set\":%s,\"stream_active\":%s,\"feed_events\":%lu"
+      ",\"lookups\":%d,\"second_opinions\":%d,\"routes_rejected\":%d"
+      ",\"home_set\":%s,\"wifi_saved\":%s,\"wifi\":\"%s\",\"portal\":%s,\"ap\":\"%s\""
+      ",\"map\":%s,\"map_zoom\":%d,\"map_tiles\":%d,\"map_tile_failures\":%d,\"map_decode_failures\":%d"
+      ",\"time_set\":%s,\"verify_certs\":%s"
+      ",\"ntp_state\":\"%s\",\"ntp_last_sync\":%lld,\"ntp_primary\":\"%s\",\"ntp_secondary\":\"%s\""
+      ",\"weather_key_set\":%s,\"hostname\":\"%s\""
+      ",\"rain_ready\":%s,\"rain_ts\":%lld,\"sleeping\":%s"
+      ",\"ota_auto_check\":%s,\"ota_update_avail\":%s,\"ota_latest\":\"%s\",\"ota_check_status\":\"%s\",\"ota_release_url\":\"%s\""
+      ",\"links_opened\":%d,\"links_reused\":%d,\"fail_code\":%d,\"fail_age_s\":%d"
+      ",\"logos\":%d,\"logos_missing\":%d"
+      ",\"fs\":%s,\"cache_files\":%d,\"cache_kb\":%lu,\"cache_hits\":%d,\"cache_writes\":%d,\"cache_evictions\":%d,\"fs_free_kb\":%lu"
+      ",\"emergency\":\"%s\",\"away\":%s,\"watch_polls\":%d,\"why_home\":\"%s\""
+      ",\"page\":\"%s\",\"page_rot_paused\":%s,\"page_elapsed_s\":%lu"
+      ",\"night\":%s,\"weather\":%s,\"weather_fetches\":%d,\"sightings\":%d,\"key_set\":%s"
+      ",\"zone_min\":%d,\"flash_quad\":%s,\"panel_err\":%d,\"cache\":%s"
+      ",\"psram\":%s,\"psram_free\":%lu,\"reset_reason\":%d,\"uptime_ms\":%lu"
+      ",\"heap\":%lu,\"heap_min\":%lu,\"heap_block\":%lu,\"rssi\":%d}",
+      confirmed() ? "true" : "false", live_mode ? "true" : "false", radar.count,
+      feed_ok_ms ? (long)((now - feed_ok_ms) / 1000) : -1L,
+      map_missing < 0 ? 0 : map_missing, (int)radar.range_km, (unsigned long)fps,
+      running_p ? running_p->label : "?", runningState(),
+      b ? b->label : "?", other_p ? other_p->label : "none", (int)arm_err,
+      (unsigned long)frame_ms, (unsigned long)frames, brightness,
+      feed_count, feed_errors, feed_is_sse ? "sse" : "poll", feed_proto_cfg, feed_auth_cfg,
+      feed_key_cfg[0] ? "true" : "false", map_key_cfg[0] ? "true" : "false", feed_is_sse ? "true" : "false", (unsigned long)sse_events,
+      lookups, second_opinions, routes_rejected,
+      cfg.home_set ? "true" : "false", known.count ? "true" : "false", is_wifi ? net_esc : "", portal ? "true" : "false", ap_name,
+      radar.map ? "true" : "false", map_front ? map_front->zoom : -1, map_tiles_fetched, map_tiles_failed, map_decode_failed,
+      time_ok ? "true" : "false", verify_certs ? "true" : "false",
+      ntp_st, (long long)ntp_last_sync, ntp_primary_cfg, ntp_secondary_cfg,
+      weather_key_cfg[0] ? "true" : "false", hostname_cfg,
+      rain_path[0] ? "true" : "false", (long long)rain_ts, displaySleeping() ? "true" : "false",
+      ota_auto_check_cfg ? "true" : "false", ota_update_avail ? "true" : "false", ota_latest, ota_check_status, ota_release_url,
+      links_opened, links_reused, fail_code, fail_ms ? (int)((now - fail_ms) / 1000) : -1,
+      logos_loaded, logos_missing,
+      fs_ok ? "true" : "false", cache_files, (unsigned long)(cache_bytes / 1024), cache_hits, cache_writes, cache_evictions, fs_ok ? (unsigned long)(fs_free_bytes / 1024) : 0UL,
+      watch.have ? watch.target.callsign : "", watch.away ? "true" : "false", watch_polls, watch.why_home,
+      pageName((Page)radar.page), radar.rot_btn_paused ? "true" : "false", (unsigned long)radar.page_elapsed_s,
+      night_now ? "true" : "false", pages.wx.have ? "true" : "false", weather_fetches, pages.seen.n, api_key_now[0] ? "true" : "false",
+      zone_known ? zone_min : -9999, flash_mode::fourWire() ? "true" : "false", (int)panel_err, radar.cache ? "true" : "false",
+      psramOk() ? "true" : "false", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (int)esp_reset_reason(), (unsigned long)now,
+      (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (int)WiFi.RSSI());
+  }
+  if (len < 0 || (size_t)len >= sizeof status_buf) { server.send(500, "application/json", "{\"error\":\"status overflow\"}"); return; }
+  server.send(200, "application/json", status_buf);
 }
 
 static void hSettingsGet() {
@@ -2352,7 +2394,7 @@ static void hReboot() {
   cfg_dirty_ms = 0; saveConfigIfDue();                // do not lose a change made a moment ago
   delay(300); ESP.restart();
 }
-static void hUi() { server.send_P(200, "text/html", ADMIN_HTML); }
+static void hUi() { sendHtmlGz(ADMIN_HTML_GZ, ADMIN_HTML_GZ_LEN); }
 
 void setup() {
   glyph_alloc = [](size_t n) { return psramOk() ? heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : nullptr; };   // else the font as stored
@@ -2443,7 +2485,7 @@ void setup() {
   // up, or a radar that has lost its network could not be given a new one.
   #define KEYED(h) ([]() { if (allowed()) h(); })
   #define KEYED_UNLESS_SETUP(h) ([]() { if (portal || allowed()) h(); })
-  static const char *KEY_HEADER[] = {"X-Key"};
+  static const char *KEY_HEADER[] = {"X-Key", "If-None-Match"};
   server.collectHeaders(KEY_HEADER, 1);
   server.on("/wifi", hWifiPage);
   server.on("/api/wifi/scan", KEYED_UNLESS_SETUP(hWifiScan));

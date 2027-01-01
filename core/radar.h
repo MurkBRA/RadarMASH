@@ -201,6 +201,7 @@ struct Blip {
   float trail_x[TRAIL_POINTS], trail_y[TRAIL_POINTS];
   int16_t tx0, ty0, tx1, ty1;              // the trail stays within these corners (inclusive)
   int16_t x0, y0, x1, y1;                  // and the icon, rings, label and tag box within these
+  uint16_t label_w;                        // Canvas::textWidth(callsign, 2), computed once in workOut
 };
 
 constexpr int CLOCK_CACHE_W = 240, CLOCK_CACHE_H = 44;  // fits "00:00Z" up to 40 px + 1 px outline pad
@@ -284,7 +285,8 @@ private:
   void layoutLabels() const;                    // decides where every label and the tag box go, once per frame
   uint32_t range_auto_ms_ = 0;
   mutable uint32_t layout_key_ = 0;
-  mutable int16_t tag_x_ = 0, tag_y_ = 0, tag_w_ = 0, tag_h_ = 0;
+  mutable int16_t tag_x_ = 0, tag_y_ = 0, tag_w_ = 0, tag_h_ = 0, tag_text_h_ = 0;
+  mutable char tag_route_[16] = "", tag_data_[48] = "";
   mutable const Logo *tag_logo_ = nullptr;
   // kilometres per degree of longitude at home, remembered so the cosine is not recomputed for every point drawn
   mutable double kx_for_lat_ = 1e9;

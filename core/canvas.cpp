@@ -121,12 +121,16 @@ HOT void Canvas::line(float xa, float ya, float xb, float yb, Color c, int alpha
     const float dx = xb - xa, dy = yb - ya, len = fmaxf(fabsf(dx), fabsf(dy));
     // A long line is noted piece by piece, or a slanting one would claim the whole rectangle it crosses.
     const int n = len < CELL_W ? 1 : len > 2 * SCREEN_W ? 0 : (int)(len / CELL_W) + 1;
+    const float inv_n = n ? 1.0f / (float)n : 0.0f;
+    const float sx = dx * inv_n, sy = dy * inv_n;
     bool nothing = true;
+    float px0 = xa, py0 = ya;
     for (int i = 0; i < n || (n == 0 && i == 0); i++) {
-      float f0 = n ? (float)i / n : 0, f1 = n ? (float)(i + 1) / n : 1;
-      float px0 = xa + dx * f0, px1 = xa + dx * f1, py0 = ya + dy * f0, py1 = ya + dy * f1;
+      const float px1 = (i + 1 >= n) ? xb : (px0 + sx);
+      const float py1 = (i + 1 >= n) ? yb : (py0 + sy);
       if (!skip(clampInt(fminf(px0, px1) - 2, -9, SCREEN_W + 9), clampInt(fminf(py0, py1) - 2, -9, SCREEN_H + 9),
                 clampInt(fmaxf(px0, px1) + 3, -9, SCREEN_W + 9), clampInt(fmaxf(py0, py1) + 3, -9, SCREEN_H + 9), h)) { nothing = false; break; }
+      px0 = px1; py0 = py1;
     }
     if (nothing) return;
   }
@@ -161,15 +165,22 @@ void Canvas::ring(float cx, float cy, float r, Color c) {
   if (!finite4(cx, cy, r, 0)) return;
   if (skip(clampInt(cx - r - 2, -9, SCREEN_W + 9), clampInt(cy - r - 2, -9, SCREEN_H + 9), clampInt(cx + r + 3, -9, SCREEN_W + 9), clampInt(cy + r + 3, -9, SCREEN_H + 9),
            record ? shape(6, c, 255, cx, cy, r) : 0)) return;
+  const float r_in = r > 1.0f ? r - 1.0f : 0.0f, r_in2 = r_in * r_in, r_out2 = (r + 1.0f) * (r + 1.0f);
   int ya = clampInt(floorf(cy - r - 1), y0, y0 + rows), yb = clampInt(ceilf(cy + r + 1), y0 - 1, y0 + rows - 1);
   for (int y = ya; y <= yb; y++) {
-    float dy = y - cy, h2 = (r + 1) * (r + 1) - dy * dy;
+    const float dy = y - cy, dy2 = dy * dy, h2 = r_out2 - dy2;
     if (h2 < 0) continue;
-    float half = sqrtf(h2);
-    int xa = clampInt(floorf(cx - half), 0, SCREEN_W), xb = clampInt(ceilf(cx + half), -1, SCREEN_W - 1);
+    const float half = sqrtf(h2);
+    const int xa = clampInt(floorf(cx - half), 0, SCREEN_W), xb = clampInt(ceilf(cx + half), -1, SCREEN_W - 1);
+    uint16_t *out = row(y);
     for (int x = xa; x <= xb; x++) {
-      float d = fabsf(sqrtf((x - cx) * (x - cx) + dy * dy) - r);
-      if (d < 1.0f) blend(x, y, c, (int)((1.0f - d) * 255));
+      const float d2 = (x - cx) * (x - cx) + dy2;
+      if (d2 < r_in2 || d2 > r_out2) continue;
+      const float d = fabsf(sqrtf(d2) - r);
+      if (d < 1.0f) {
+        const int a = (int)((1.0f - d) * 255);
+        if (a > 0) out[x] = a >= 255 ? c : mix(out[x], c, a);
+      }
     }
   }
 }
@@ -178,13 +189,23 @@ HOT void Canvas::disc(float cx, float cy, float r, Color c) {
   if (!finite4(cx, cy, r, 0)) return;
   if (skip(clampInt(cx - r - 2, -9, SCREEN_W + 9), clampInt(cy - r - 2, -9, SCREEN_H + 9), clampInt(cx + r + 3, -9, SCREEN_W + 9), clampInt(cy + r + 3, -9, SCREEN_H + 9),
            record ? shape(7, c, 255, cx, cy, r) : 0)) return;
-  int ya = clampInt(floorf(cy - r - 1), y0, y0 + rows), yb = clampInt(ceilf(cy + r + 1), y0 - 1, y0 + rows - 1);
-  int xa = clampInt(floorf(cx - r - 1), 0, SCREEN_W), xb = clampInt(ceilf(cx + r + 1), -1, SCREEN_W - 1);
-  for (int y = ya; y <= yb; y++)
+  const int ya = clampInt(floorf(cy - r - 1), y0, y0 + rows), yb = clampInt(ceilf(cy + r + 1), y0 - 1, y0 + rows - 1);
+  const int xa = clampInt(floorf(cx - r - 1), 0, SCREEN_W), xb = clampInt(ceilf(cx + r + 1), -1, SCREEN_W - 1);
+  const float r_max = r + 0.5f, r_max2 = r_max * r_max;
+  for (int y = ya; y <= yb; y++) {
+    const float dy = y - cy, dy2 = dy * dy;
+    uint16_t *out = row(y);
     for (int x = xa; x <= xb; x++) {
-      float d = r + 0.5f - sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy));
-      if (d > 0) blend(x, y, c, d >= 1 ? 255 : (int)(d * 255));
+      const float d2 = (x - cx) * (x - cx) + dy2;
+      if (d2 >= r_max2) continue;
+      const float d = r_max - sqrtf(d2);
+      if (d >= 1.0f) out[x] = c;
+      else {
+        const int a = (int)(d * 255);
+        if (a > 0) out[x] = mix(out[x], c, a);
+      }
     }
+  }
 }
 
 void Canvas::triangle(float ax, float ay, float bx, float by, float cx, float cy, Color c) {
@@ -392,8 +413,14 @@ HOT void Canvas::text(int x, int y, const char *s, int scale, Color c) {
     }
     const FaceRuns *fr = glyph_mode ? runsFor(f) : nullptr;
     const bool five = fr && glyph_mode == 2;
-    GlyphInk ink; ink.c = c;                                       // as mix() at a * 17, its own part summed once
-    for (int a = 1; a < 15; a++) ink.r[a] = (c >> 11) * a * 17 + 127, ink.g[a] = ((c >> 5) & 63) * a * 17 + 127, ink.b[a] = (c & 31) * a * 17 + 127;
+    GlyphInk ink;
+    bool ink_ready = false;
+    auto ensureInk = [&]() {
+      if (ink_ready) return;
+      ink_ready = true;
+      ink.c = c;
+      for (int a = 1; a < 15; a++) ink.r[a] = (c >> 11) * a * 17 + 127, ink.g[a] = ((c >> 5) & 63) * a * 17 + 127, ink.b[a] = (c & 31) * a * 17 + 127;
+    };
     uint32_t ink5[16];
     if (five) { const uint32_t fg = (c | (uint32_t)c << 16) & 0x07E0F81Fu; for (int a = 1; a < 15; a++) ink5[a] = fg * A32[a] + 0x02008010u; }   // rounding half a step in each
     const int top = y < y0 ? y0 : y, bottom = y + f->height > y0 + rows ? y0 + rows - 1 : y + f->height - 1;
@@ -403,8 +430,8 @@ HOT void Canvas::text(int x, int y, const char *s, int scale, Color c) {
       if (g.w && gx + g.w > 0 && gx < SCREEN_W && !(plan && !plan->hits(gx, top, gx + g.w - 1, bottom))) {
         if (fr && gx >= 0 && gx + g.w <= SCREEN_W) {               // runs for a whole letter; one the screen edge cuts the old way
           if (five) drawGlyphRuns5(*this, *fr, (int)(&g - f->glyphs), gx, y, c, ink5);
-          else drawGlyphRuns(*this, *fr, (int)(&g - f->glyphs), gx, y, ink);
-        } else drawGlyph(*this, f, g, x, y, ink);
+          else { ensureInk(); drawGlyphRuns(*this, *fr, (int)(&g - f->glyphs), gx, y, ink); }
+        } else { ensureInk(); drawGlyph(*this, f, g, x, y, ink); }
       }
       x += g.advance;
     }

@@ -311,14 +311,14 @@ static const int TRAIL_STEPS_MAX = 233;
 static int TRAIL_STEPS = TRAIL_STEPS_MAX;
 static float TRAIL_SHOWS_DEG = 83.0f;                      // a little over TRAIL_STEPS, as the kept bearings are not exact
 static const uint32_t *trailTable() {
-  static uint32_t table[TRAIL_STEPS_MAX + 1];         // the last used adds nothing
+  static uint32_t table[1024];                        // full 10-bit index range: branchless lookup (4 KB DRAM)
   static float done_for = -1;
   if (done_for != sweep_glow) {                       // its length: sweep_glow of the full one
     const float g = sweep_glow < 0 ? 0 : sweep_glow > 1 ? 1 : sweep_glow;
     TRAIL_DEG = 100.0f * g;
     TRAIL_STEPS = (int)lroundf(TRAIL_STEPS_MAX * g);
     TRAIL_SHOWS_DEG = g >= 1 ? 83.0f : 83.0f * g + 1.0f;
-    for (int i = 0; i <= TRAIL_STEPS_MAX; i++) table[i] = 0;
+    memset(table, 0, sizeof table);
     for (int i = 0; i < TRAIL_STEPS; i++) {
       float t = 1.0f - i * 360.0f / 1024.0f / TRAIL_DEG;
       uint32_t v = (uint8_t)(t * t * 120.0f);
@@ -373,7 +373,7 @@ static void recordScope(CellPlan &p, const ScopeCache &cache, bool sweep, float 
 // The trail's sum for one pixel: the three colours spread apart, added at once, and any that went over held at full.
 // Black stays black, as it is outside the glass.
 HOT static inline uint32_t trailed(uint32_t p, uint32_t add) {
-  if (!p) return 0;
+  if (!p || !add) return p;
   p = ((p | p << 16) & SPREAD) + add;
   if (__builtin_expect(p & 0x08010020u, 0)) {                     // a colour went over the top: hold it at full
     uint32_t over = p & 0x08010020u, g = over & 0x08000000u, rb = over & 0x00010020u;
@@ -417,10 +417,30 @@ HOT static void drawScopeCached(Canvas &c, const ScopeCache &cache, bool sweep, 
     if (!trail_row) continue;
     const uint16_t *bearing = cache.bearing + y * SCREEN_W;
     scope_trail_px += x1 - x0 + 1;
-    for (int x = x0; x <= x1; x++) {                                // no tests: past the trail the table adds nothing
-      unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
-      if (behind > (unsigned)TRAIL_STEPS) behind = TRAIL_STEPS;
-      row[x] = (uint16_t)trailed(fuse ? bg[x] : row[x], trail[behind]);
+    int x = x0;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (fuse) {
+      if (x <= x1 && (x & 1)) {
+        const uint32_t add = trail[(uint16_t)(sweep16 - bearing[x]) >> 6];
+        row[x] = (uint16_t)trailed(bg[x], add);
+        x++;
+      }
+      for (; x + 1 <= x1; x += 2) {
+        uint32_t br2, bg2;
+        memcpy(&br2, bearing + x, 4);
+        memcpy(&bg2, bg + x, 4);
+        const uint32_t add0 = trail[(uint16_t)(sweep16 - (uint16_t)br2) >> 6];
+        const uint32_t add1 = trail[(uint16_t)(sweep16 - (uint16_t)(br2 >> 16)) >> 6];
+        const uint32_t p0 = trailed(bg2 & 0xFFFFu, add0);
+        const uint32_t p1 = trailed(bg2 >> 16, add1);
+        const uint32_t out2 = p0 | (p1 << 16);
+        memcpy(row + x, &out2, 4);
+      }
+    }
+#endif
+    for (; x <= x1; x++) {
+      const uint32_t add = trail[(uint16_t)(sweep16 - bearing[x]) >> 6];
+      row[x] = (uint16_t)trailed(fuse ? bg[x] : row[x], add);
     }
     scope_trail_cy += CYCLES() - t1;
   }
@@ -528,12 +548,19 @@ HOT static void drawTris(Canvas &c, const Tri *t, int n, float x, float y, float
   const uint8_t *px = icon_px + (m - icon_masks) * ICON_BYTES;
   int reach = (int)(size * 1.25f) + 2;                    // no silhouette has a point further out than this
   if (reach > ICON / 2) reach = ICON / 2;
-  for (int my = ICON / 2 - reach; my < ICON / 2 + reach; my++) {
-    int py = iy + my;
-    if (!c.hasRow(py)) continue;
+  const int lo = ICON / 2 - reach, hi = ICON / 2 + reach;
+  const int my0 = (iy + lo < c.y0) ? (c.y0 - iy) : lo;
+  const int my1 = (iy + hi > c.y0 + c.rows) ? (c.y0 + c.rows - iy) : hi;
+  const int mx0 = (ix + lo < 0) ? -ix : lo;
+  const int mx1 = (ix + hi > SCREEN_W) ? (SCREEN_W - ix) : hi;
+  for (int my = my0; my < my1; my++) {
+    uint16_t *out = c.row(iy + my) + ix;
     const uint8_t *a = px + my * ICON;
-    for (int mx = ICON / 2 - reach; mx < ICON / 2 + reach; mx++)
-      if (a[mx]) c.blend(ix + mx, py, col, a[mx]);
+    for (int mx = mx0; mx < mx1; mx++) {
+      const int av = a[mx];
+      if (!av) continue;
+      out[mx] = av >= 255 ? col : mix(out[mx], col, av);
+    }
   }
 }
 #define TRIS(s) s, (int)(sizeof(s) / sizeof(s[0]))
@@ -557,9 +584,13 @@ static void drawIcon(Canvas &c, Shape shape, float x, float y, float track_deg, 
 
 static void drawTrail(Canvas &c, const Blip &b) {
   float px = b.x, py = b.y;
+  const bool check_y = !c.record;
+  const float y_lo_lim = (float)(c.y0 - 2), y_hi_lim = (float)(c.y0 + c.rows + 1);
   for (int i = 0; i < b.trail_n; i++) {
-    c.line(px, py, b.trail_x[i], b.trail_y[i], b.col, 200 - i * 190 / TRAIL_POINTS);   // fades with age
-    px = b.trail_x[i]; py = b.trail_y[i];
+    const float tx = b.trail_x[i], ty = b.trail_y[i];
+    if (!check_y || !((py < ty ? ty : py) < y_lo_lim || (py < ty ? py : ty) > y_hi_lim))
+      c.line(px, py, tx, ty, b.col, 200 - i * 190 / TRAIL_POINTS);   // fades with age
+    px = tx; py = ty;
   }
 }
 
@@ -672,6 +703,9 @@ void Radar::layoutLabels() const {
     char route[16], data[48];
     int w = 0, h = 0, text_h = 0;
     tagMetrics(set, a, logo, w, h, text_h, route, sizeof route, data, sizeof data);
+    tag_text_h_ = (int16_t)text_h;
+    memcpy(tag_route_, route, sizeof route);
+    memcpy(tag_data_, data, sizeof data);
     const int x = (int)sx[selected], y = (int)sy[selected], gap = 20, dg = 15;
     const int cand[8][2] = {
       {x + gap, y - h / 2}, {x - gap - w, y - h / 2},
@@ -789,13 +823,25 @@ void Radar::layoutLabels() const {
 
 // Small box beside the highlighted aircraft: callsign, then whichever extra lines the settings ask for.
 static void drawLogo(Canvas &c, const Logo &l, int x, int y) {
-  if (c.skip(x, y, x + LOGO_SIZE - 1, y + LOGO_SIZE - 1, c.record ? mixBytes(mixIn(mixIn(23, (uint32_t)x), (uint32_t)y), &l, sizeof l) : 0)) return;
-  for (int ly = 0; ly < LOGO_SIZE; ly++) {
-    if (!c.hasRow(y + ly)) continue;
+  uint32_t h = 0;
+  if (c.record) {
+    const uint32_t lh = l.hash ? l.hash : mixBytes(mixBytes(23, l.px, sizeof l.px), l.alpha, sizeof l.alpha);
+    h = mixIn(mixIn(mixIn(23, (uint32_t)x), (uint32_t)y), lh);
+  }
+  if (c.skip(x, y, x + LOGO_SIZE - 1, y + LOGO_SIZE - 1, h)) return;
+  const int ly0 = y < c.y0 ? c.y0 - y : 0;
+  const int ly1 = y + LOGO_SIZE > c.y0 + c.rows ? c.y0 + c.rows - y : LOGO_SIZE;
+  const int lx0 = x < 0 ? -x : 0;
+  const int lx1 = x + LOGO_SIZE > SCREEN_W ? SCREEN_W - x : LOGO_SIZE;
+  for (int ly = ly0; ly < ly1; ly++) {
+    uint16_t *out = c.row(y + ly) + x;
     const uint16_t *px = l.px + ly * LOGO_SIZE;
     const uint8_t *a = l.alpha + ly * LOGO_SIZE;
-    for (int lx = 0; lx < LOGO_SIZE; lx++)
-      if (a[lx]) c.blend(x + lx, y + ly, px[lx], a[lx]);
+    for (int lx = lx0; lx < lx1; lx++) {
+      const int av = a[lx];
+      if (!av) continue;
+      out[lx] = av >= 255 ? px[lx] : mix(out[lx], px[lx], av);
+    }
   }
 }
 
@@ -817,10 +863,7 @@ static void drawLogoBadge(Canvas &c, const Settings &set, const Logo &l, int x, 
   drawLogo(c, l, x + pad, y + pad);
 }
 
-static void drawTag(Canvas &c, const Settings &set, const Aircraft &a, int bx, int by, int w, int h, const Logo *logo) {
-  char route[16], data[48];
-  int mw = 0, mh = 0, text_h = 0;
-  tagMetrics(set, a, logo, mw, mh, text_h, route, sizeof route, data, sizeof data);
+static void drawTag(Canvas &c, const Settings &set, const Aircraft &a, int bx, int by, int w, int h, int text_h, const char *route, const char *data, const Logo *logo) {
   const int line = lineHeight(2) + 3;
   drawRoundedBorder(c, bx, by, w, h, COL_SEL, 255);
   int tx = bx + 7;
@@ -875,10 +918,11 @@ void Radar::workOut(const Aircraft &a, bool sel, Blip &b) const {
     hold((int)tx, (int)ty, (int)tx, (int)ty);
   }
   b.tx0 = (int16_t)(x0 - 4); b.ty0 = (int16_t)(y0 - 4); b.tx1 = (int16_t)(x1 + 5); b.ty1 = (int16_t)(y1 + 5);   // room for soft edges
+  b.label_w = (uint16_t)Canvas::textWidth(a.callsign, 2);
   x0 = x - 32; y0 = y - 32; x1 = x + 33; y1 = y + 33;                // the widest thing round an aircraft is the distress ring
   if (sel && set.tag && tag_w_ > 0) hold(tag_x_, tag_y_, tag_x_ + tag_w_, tag_y_ + tag_h_);
   else if (set.labels || sel) {                                      // a letter may lean out a little
-    const int w = Canvas::textWidth(a.callsign, 2), w2 = set.altitude ? 80 : 0;
+    const int w = b.label_w, w2 = set.altitude ? 80 : 0;
     hold(a.label_x - 8, a.label_y - 2, a.label_x + (w > w2 ? w : w2) + 8, a.label_y + lineHeight(2) + 2 + lineHeight(1) + 2);
   }
   b.x0 = (int16_t)x0; b.y0 = (int16_t)y0; b.x1 = (int16_t)x1; b.y1 = (int16_t)y1;
@@ -896,13 +940,13 @@ static void fmt03(char *out, int v) {
   *out = 0;
 }
 
-HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const Blip &b, bool sel, const int16_t *tag, const Logo *logo, bool allow_label = true) {
+HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const Blip &b, bool sel, const int16_t *tag, int tag_text_h, const char *tag_route, const char *tag_data, const Logo *logo, bool allow_label = true) {
   // Drawing only what changed: pass over an aircraft that has nothing in the cells this strip needs.
   uint32_t t = CYCLES();                                             // speed test: where strip time goes
   auto lap = [&](uint32_t &acc) { const uint32_t n = CYCLES(); if (!c.record) acc += n - t; t = n; };
-  if (b.trail_n && !(c.plan && c.skip(b.tx0, b.ty0, b.tx1, b.ty1, 0))) drawTrail(c, b);
+  if (b.trail_n && !(c.plan && (b.ty1 < c.y0 || b.ty0 >= c.y0 + c.rows || c.skip(b.tx0, b.ty0, b.tx1, b.ty1, 0)))) drawTrail(c, b);
   lap(draw_trail_cy);
-  if (c.plan ? c.skip(b.x0, b.y0, b.x1, b.y1, 0) : b.y1 < c.y0 || b.y0 >= c.y0 + c.rows) return;
+  if (b.y1 < c.y0 || b.y0 >= c.y0 + c.rows || (c.plan && c.skip(b.x0, b.y0, b.x1, b.y1, 0))) return;
   const Settings &set = r.set;
   const bool emerg = isEmergencySquawk(a.squawk);
   const float x = b.x, y = b.y;
@@ -923,14 +967,14 @@ HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const
     const float ly = y < tag[1] ? (float)tag[1] : y > y1 ? y1 : y;
     const float dx = lx - x, dy = ly - y, dist = sqrtf(dx * dx + dy * dy);
     if (dist > 28.0f) c.line(x + dx * (17.0f / dist), y + dy * (17.0f / dist), lx, ly, COL_SEL, 80);
-    drawTag(c, set, a, tag[0], tag[1], tag[2], tag[3], logo);
+    drawTag(c, set, a, tag[0], tag[1], tag[2], tag[3], tag_text_h, tag_route, tag_data, logo);
     return;
   }
   if ((!set.labels || !allow_label) && !sel) return;
   if (!sel && set.label_limit == 1) return;
   const int h2 = lineHeight(2);
   if (a.label_slot >= 2) {                                           // moved away from its aircraft: a short tick ties them together
-    float x1 = a.label_x + Canvas::textWidth(a.callsign, 2), y1 = a.label_y + h2 + (set.altitude ? 2 + lineHeight(1) : 0);
+    float x1 = a.label_x + b.label_w, y1 = a.label_y + h2 + (set.altitude ? 2 + lineHeight(1) : 0);
     float lx = x < a.label_x ? a.label_x : x > x1 ? x1 : x, ly = y < a.label_y ? a.label_y : y > y1 ? y1 : y;   // nearest point of the label
     c.line(x, y, lx, ly, label, 110);
   }
@@ -1205,7 +1249,7 @@ HOT void Radar::draw(Canvas &c) const {
     const Blip &b = blip(i);
     if (!b.shown) continue;
     const bool allow_lbl = !(set.label_limit > 1 && labels_drawn >= (int)set.label_limit);
-    drawAircraft(c, *this, ac[i], b, false, tag, nullptr, allow_lbl);
+    drawAircraft(c, *this, ac[i], b, false, tag, tag_text_h_, tag_route_, tag_data_, nullptr, allow_lbl);
     if (allow_lbl && set.labels && set.label_limit != 1) labels_drawn++;
   }
   c.disc(CENTRE, CENTRE, 2.5f, COL_SWEEP);
@@ -1225,7 +1269,7 @@ HOT void Radar::draw(Canvas &c) const {
         }
         drawCard(c, *this, ac[selected], at_top, tag_logo_);
       }
-      drawAircraft(c, *this, ac[selected], b, true, tag, tag_logo_);
+      drawAircraft(c, *this, ac[selected], b, true, tag, tag_text_h_, tag_route_, tag_data_, tag_logo_);
     }
   }
   drawNotice(c, *this);
