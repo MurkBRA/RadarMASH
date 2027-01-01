@@ -1368,7 +1368,7 @@ function pickInitialLang() {
   }
   return 'pt-BR';
 }
-async function applyUiLang(code) {
+async function applyUiLang(code, skipRefresh) {
   try {
     const r = await fetch('/api/i18n?lang=' + encodeURIComponent(code));
     if (r.ok) uiDict = await r.json();
@@ -1380,7 +1380,7 @@ async function applyUiLang(code) {
     if (v) el.textContent = v;
   }
   try { localStorage.setItem('radarmash-ui-lang', code); } catch (e) {}
-  if (typeof renderProviders === 'function' && Object.keys(cfg).length) {
+  if (!skipRefresh && typeof renderProviders === 'function' && Object.keys(cfg).length) {
     renderProviders(); renderMaps(); renderWx(); renderNtp(); renderLogos(); status();
   }
 }
@@ -2023,7 +2023,6 @@ function build() {
     for (const [c, n] of UI_LANGS) uiSel.add(new Option(n, c));
     uiSel.value = pickInitialLang();
     uiSel.onchange = () => applyUiLang(uiSel.value);
-    applyUiLang(uiSel.value);
   }
   const cp = $('#citypreset');
   if (cp && cp.options.length <= 1) {
@@ -2102,7 +2101,7 @@ function build() {
   $('#rangeslider').addEventListener('input', () => {
     const v = Number($('#rangeslider').value);
     $('#rangenum').value = String(v); $('#rangelbl').textContent = v + ' km';
-    cfg.range_km = v; if (pick.el) pickDraw();
+    cfg.range_km = v; if (pick.el) schedulePickDraw();
     for (const b of $$('#rangepresets button')) b.classList.toggle('on', Number(b.dataset.range) === v);
   });
   $('#rangeslider').addEventListener('change', () => send({range_km: Number($('#rangeslider').value)}));
@@ -2110,7 +2109,7 @@ function build() {
     const v = Number($('#rangenum').value);
     if (v >= 5 && v <= 400) {
       $('#rangeslider').value = String(Math.round(v)); $('#rangelbl').textContent = Math.round(v) + ' km';
-      cfg.range_km = Math.round(v); if (pick.el) pickDraw();
+      cfg.range_km = Math.round(v); if (pick.el) schedulePickDraw();
       for (const b of $$('#rangepresets button')) b.classList.toggle('on', Number(b.dataset.range) === Math.round(v));
     }
   });
@@ -2340,10 +2339,15 @@ function pickDraw() {
   const mPerPx = 156543.03392 * Math.cos(pick.lat * Math.PI / 180) / n, d = 2 * (cfg.range_km || 40) * 1000 / mPerPx;
   const ring = el.querySelector('.ring'); ring.style.width = ring.style.height = d + 'px';
 }
+let pickRaf = 0;
+function schedulePickDraw() {
+  if (pickRaf) return;
+  pickRaf = requestAnimationFrame(() => { pickRaf = 0; pickDraw(); });
+}
 function pickMove(lat, lon, fields) {
   pick.lat = Math.max(-85, Math.min(85, lat)); pick.lon = ((lon + 540) % 360) - 180;
   if (fields) { $('#lat').value = pick.lat.toFixed(5); $('#lon').value = pick.lon.toFixed(5); }
-  pickDraw();
+  schedulePickDraw();
 }
 function pickSetup() {
   const el = pick.el = $('#pick');
@@ -2352,22 +2356,25 @@ function pickSetup() {
   el.addEventListener('pointermove', e => { if (from) pickMove(latOf(from.cy - (e.clientY - from.y), pick.z), lonOf(from.cx - (e.clientX - from.x), pick.z), true); });
   const end = () => { from = null; el.classList.remove('drag'); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-  el.addEventListener('wheel', e => { e.preventDefault(); pick.z = Math.max(3, Math.min(18, pick.z + (e.deltaY < 0 ? 1 : -1))); pickDraw(); }, {passive: false});
-  $('#zin').onclick = () => { pick.z = Math.min(18, pick.z + 1); pickDraw(); };
-  $('#zout').onclick = () => { pick.z = Math.max(3, pick.z - 1); pickDraw(); };
+  el.addEventListener('wheel', e => { e.preventDefault(); pick.z = Math.max(3, Math.min(18, pick.z + (e.deltaY < 0 ? 1 : -1))); schedulePickDraw(); }, {passive: false});
+  $('#zin').onclick = () => { pick.z = Math.min(18, pick.z + 1); schedulePickDraw(); };
+  $('#zout').onclick = () => { pick.z = Math.max(3, pick.z - 1); schedulePickDraw(); };
   for (const id of ['#lat', '#lon']) $(id).addEventListener('input', () => {
     const lat = Number($('#lat').value), lon = Number($('#lon').value);
     if ($('#lat').value !== '' && $('#lon').value !== '' && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) pickMove(lat, lon, false);
   });
-  window.addEventListener('resize', pickDraw);
+  window.addEventListener('resize', schedulePickDraw);
   pickMove(cfg.home_lat || 51, cfg.home_lon || -1, false);
 }
 
 async function fonts() {
   try { for (const f of await (await ask('/api/fonts')).json()) $('#font').add(new Option(f.name, f.id)); } catch (e) {}
 }
-async function load() { try { cfg = await (await ask('/api/settings')).json(); fill(); } catch (e) {} }
+async function load(skipFill) { try { cfg = await (await ask('/api/settings')).json(); if (!skipFill) fill(); } catch (e) {} }
+let statusBusy = false, statusTimer = 0;
 async function status() {
+  if (statusBusy) return;
+  statusBusy = true;
   try {
     const s = await (await ask('/api/status')).json();
     const isSse = !!s.stream_active;
@@ -2423,14 +2430,27 @@ async function status() {
     }
     const pageMap = {radar: t('page_radar', 'Radar'), weather: t('page_weather', 'Clima'), board: t('page_board', 'Painel'), log: t('page_log', 'Registro')};
     if (s.page) $('#pagenow').textContent = `${t('showing_label', 'exibindo')}: ${pageMap[s.page] || s.page}${s.night ? ' · ' + t('night_tag', 'noturno') : ''}`;
-    if (s.range_km && document.activeElement !== $('#rangenum') && document.activeElement !== $('#rangeslider')) {
+    if (s.range_km && s.range_km !== cfg.range_km && document.activeElement !== $('#rangenum') && document.activeElement !== $('#rangeslider')) {
       cfg.range_km = s.range_km; syncRangeUi(s.range_km);
     }
   } catch (e) {
     $('#hdrsummary').textContent = t('no_comm', 'Sem comunicação');
     $('#dot').className = 'dot err';
+  } finally {
+    statusBusy = false;
   }
 }
-(async () => { await fonts(); await load(); build(); pickSetup(); fill(); status(); setInterval(status, 2000); })();
+function startStatusPolling() {
+  if (statusTimer) clearInterval(statusTimer);
+  statusTimer = setInterval(() => { if (!document.hidden) status(); }, 2000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { status(); startStatusPolling(); }
+  else if (statusTimer) { clearInterval(statusTimer); statusTimer = 0; }
+});
+(async () => {
+  await Promise.all([fonts(), load(true), applyUiLang(pickInitialLang(), true)]);
+  build(); pickSetup(); fill(); status(); startStatusPolling();
+})();
 </script>
 </html>

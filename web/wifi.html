@@ -63,10 +63,20 @@ function keyed(headers) {                     // the settings page keeps the con
 }
 const NEEDS_KEY = () => t('wifi_needs_key', 'This radar has a control key. Enter it on the settings page first, then try again.');
 const FULL = () => t('wifi_full', 'The radar has no room for another network. Remove a saved one first.');
+let scanTimer = 0, watchTimer = 0;
+function scheduleScan(ms) {
+  if (scanTimer) clearTimeout(scanTimer);
+  scanTimer = setTimeout(() => { scanTimer = 0; if (!document.hidden) scan(); }, ms);
+}
+function scheduleWatch(ms) {
+  if (watchTimer) clearTimeout(watchTimer);
+  watchTimer = setTimeout(() => { watchTimer = 0; watch(); }, ms);
+}
 async function scan() {
+  if (scanTimer) { clearTimeout(scanTimer); scanTimer = 0; }
   try {
     const j = await (await fetch('/api/wifi/scan')).json(), ul = $('#nets');
-    if (j.scanning && !j.networks.length) { setTimeout(scan, 1500); return; }
+    if (j.scanning && !j.networks.length) { scheduleScan(1500); return; }
     ul.textContent = '';
     if (!j.networks.length) { const li = document.createElement('li'); li.textContent = t('wifi_none_found', 'None found. Type the name below.'); ul.append(li); }
     for (const n of j.networks) {
@@ -75,8 +85,8 @@ async function scan() {
       li.append(a, b); li.onclick = () => { $('#ssid').value = n.ssid; $('#pass').focus(); };
       ul.append(li);
     }
-    if (j.scanning) setTimeout(scan, 2000);
-  } catch (e) { setTimeout(scan, 3000); }
+    if (j.scanning) scheduleScan(2000);
+  } catch (e) { scheduleScan(3000); }
 }
 // The networks the radar has saved. Names only: it does not send passwords.
 async function saved() {
@@ -96,7 +106,7 @@ async function saved() {
   } catch (e) { line(t('no_comm', 'Could not read the list from the radar.')); }
 }
 async function remove(n, net) {
-  if (!confirm(net.joined ? 'Remove ' + net.ssid + '?' : 'Remove ' + net.ssid + '?')) return;
+  if (!confirm('Remove ' + net.ssid + '?')) return;
   tell(t('wifi_removing', 'Removing…') + ' ' + net.ssid);
   try {
     const r = await fetch('/api/wifi/remove', {method:'POST', headers: keyed({'Content-Type':'application/json'}), body: JSON.stringify({n, ssid: net.ssid})});
@@ -109,15 +119,20 @@ async function remove(n, net) {
 async function watch() {
   try {
     const s = await (await fetch('/api/wifi/status')).json();
-    if (s.state === 'joining') { say(t('wifi_joining', 'Joining…') + ' ' + s.ssid); setTimeout(watch, 1500); return; }
+    if (s.state === 'joining') { say(t('wifi_joining', 'Joining…') + ' ' + s.ssid); scheduleWatch(1500); return; }
     $('#join').disabled = false;
     saved();
     if (s.state === 'joined') say(t('wifi_joined', 'Joined') + ': ' + s.ssid + ' — http://' + s.ip + '/', 'good');
     else if (s.state === 'failed') say(t('wifi_failed', 'Could not join') + ': ' + s.ssid + (s.kept ? ' (' + s.kept + ')' : ''), 'bad');
-  } catch (e) { setTimeout(watch, 2000); }
+  } catch (e) { scheduleWatch(2000); }
 }
 $('#show').onchange = e => { $('#pass').type = e.target.checked ? 'text' : 'password'; };
-$('#rescan').onclick = () => { $('#nets').innerHTML = '<li><span>Looking…</span></li>'; fetch('/api/wifi/scan?fresh=1').then(scan, scan); };
+$('#rescan').onclick = () => {
+  const li = document.createElement('li'), sp = document.createElement('span');
+  sp.textContent = t('wifi_looking', 'Looking…'); li.append(sp); $('#nets').replaceChildren(li);
+  if (scanTimer) { clearTimeout(scanTimer); scanTimer = 0; }
+  fetch('/api/wifi/scan?fresh=1').then(scan, scan);
+};
 $('#join').onclick = async () => {
   const ssid = $('#ssid').value, pass = $('#pass').value;
   if (!ssid) { say('Choose or type a network name.', 'bad'); return; }
@@ -127,7 +142,7 @@ $('#join').onclick = async () => {
     const r = await fetch('/api/wifi', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ssid, pass})});
     if (!r.ok) { say(r.status === 409 ? FULL() : t('wifi_failed', 'Could not join'), 'bad'); $('#join').disabled = false; return; }
   } catch (e) {}
-  setTimeout(watch, 1500);
+  scheduleWatch(1500);
 };
 $('#save').onclick = async () => {
   const ssid = $('#ssid').value, pass = $('#pass').value;
@@ -185,14 +200,16 @@ async function applyUiLang(code) {
   try { localStorage.setItem('radarmash-ui-lang', code); } catch (e) {}
   scan(); saved();
 }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !scanTimer) scan();
+  else if (document.hidden && scanTimer) { clearTimeout(scanTimer); scanTimer = 0; }
+});
 const ls = $('#uiLang');
 for (const [c, n] of UI_LANGS) ls.add(new Option(n, c));
 ls.value = pickInitialLang();
 ls.onchange = () => applyUiLang(ls.value);
+// Load translations, status, nearby networks and saved list once in parallel.
 applyUiLang(ls.value);
-// A phone can lose the hotspot while the radar tries a network. When it comes back, say how that went.
 fetch('/api/wifi/status').then(r => r.json()).then(s => { if (s.state === 'joining' || s.state === 'failed') watch(); }).catch(() => {});
-scan();
-saved();
 </script>
 </html>
