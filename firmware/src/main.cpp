@@ -43,6 +43,8 @@
 #include "control.h"
 #include "feed.h"
 #include "flash_mode.h"
+#include "i18n_data.h"
+#include "json.h"
 #include "networks.h"
 #include "panel_init.h"
 #include "pages.h"
@@ -52,7 +54,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.5.0-murk.6"
+#define FW_VERSION "0.6.0-murk.1"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -86,6 +88,25 @@ static Visitors visitors;                           // notices for unusual aircr
 static Button button;
 static char api_key_now[25] = "";                   // the control key in force (a copy of the setting; empty for none)
 static char visitor_types[96] = "";
+static char watchlist_cfg[160] = "";
+static char weather_url_cfg[384] = "";
+static char weather_format_cfg[16] = "open-meteo";
+static char weather_auth_cfg[16] = "none";
+static char weather_key_cfg[97] = "";
+static uint32_t weather_cfg_hash = 0;
+static char ntp_primary_cfg[64] = "pool.ntp.org";
+static char ntp_secondary_cfg[64] = "time.cloudflare.com";
+static bool ntp_reconfig_needed = false;
+static uint32_t ntp_sync_req_ms = 0;
+static long long ntp_last_sync = 0;
+static uint32_t wake_until_ms = 0, qr_until_ms = 0;
+static bool rain_layer_cfg = false;
+static uint8_t rain_opacity_cfg = 55;
+static char rain_host[64] = "", rain_path[96] = "";
+static long long rain_ts = 0;
+static uint32_t rain_ms = 0;
+static bool ota_auto_check_cfg = false, ota_auto_done = false, ota_update_avail = false;
+static char ota_latest[32] = "", ota_release_url[128] = "", ota_check_status[32] = "not checked";
 static uint16_t page_cycle_s = 0;
 
 // True only if the external memory chip really answered and is usable as heap (the Arduino flag alone is not proof).
@@ -338,11 +359,14 @@ static void drawFrame(bool demo) {
     static uint32_t noted = 0;
     if (t0 - noted > 2000) { noted = t0; pages.seen.note(radar, (long long)time(nullptr), t0); }
   }
+  if (qr_until_ms && (int32_t)(t0 - qr_until_ms) >= 0) { qr_until_ms = 0; radar.qr_url[0] = 0; }
+  if (wake_until_ms && (int32_t)(t0 - wake_until_ms) >= 0) wake_until_ms = 0;
   watch.tick(radar, t0, radar.set.alerts && live_mode);
   visitors.tick(radar, t0, radar.set.visitors);
   pageTick(radar, watch, page_cycle_s, t0);
   pages.utc_offset_min = clock_auto ? (zone_known ? zone_min : 0) : clock_offset_min;
   radar.clock_min = (int16_t)clockMinutes((long long)time(nullptr), clock_auto ? (zone_known ? zone_min : 0) : clock_offset_min);
+  if (time(nullptr) > 1700000000 && ntp_last_sync == 0) ntp_last_sync = (long long)time(nullptr);
   radar.clock_utc = clock_auto && !zone_known;       // zone not found yet: UTC, marked Z
   radar.tick(t0);
   renderFrame();
@@ -500,7 +524,8 @@ static void applyParsedFeed(int n, double lat, double lon, const String &url_bef
   radar.update(fresh, n, millis());
   if (!watch.away) {                                 // what has been seen from home, and anything unusual among it
     pages.seen.note(radar, (long long)time(nullptr), millis());
-    if (radar.set.visitors) visitors.check(radar, visitor_types, radar.set.visitor_heli, millis());
+    if (radar.set.visitors || watchlist_cfg[0] || (radar.set.alert_mask & (ALERT_JUMBO | ALERT_HELI | ALERT_HEAVY | ALERT_ARRIVALS)))
+      visitors.check(radar, visitor_types, radar.set.visitor_heli, millis(), watchlist_cfg, radar.set.alert_mask, radar.set.alert_seconds);
   }
   feed_count = n; feed_ok_ms = millis(); feed_failing = 0;
 }
@@ -529,12 +554,12 @@ static String fallbackPollUrl(const String &sse_tmpl) {
 }
 
 static void pollFeedUrl(const String &url_tmpl) {
-  double lat, lon; int nm, limit; bool ground;
+  double lat, lon; int nm, limit; bool ground, ageom;
   char auth_mode[16], auth_key[97];
   {
     Lock lock;
     lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm());
-    limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); ground = include_ground;
+    limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); ground = include_ground; ageom = radar.set.alt_geom;
     snprintf(auth_mode, sizeof auth_mode, "%s", feed_auth_cfg);
     snprintf(auth_key, sizeof auth_key, "%s", feed_key_cfg);
   }
@@ -544,7 +569,7 @@ static void pollFeedUrl(const String &url_tmpl) {
     url.replace("{key}", auth_key);
   }
   String body;
-  int n = httpsGet(url, body, auth_mode, auth_key) ? parseAircraft(body.c_str(), body.length(), lat, lon, ground, fresh, limit) : -1;
+  int n = httpsGet(url, body, auth_mode, auth_key) ? parseAircraft(body.c_str(), body.length(), lat, lon, ground, fresh, limit, ageom) : -1;
   body = String();
   applyParsedFeed(n, lat, lon, url_tmpl);
 }
@@ -569,6 +594,7 @@ static char sse_cur_proto[8] = "auto";
 static uint32_t sse_cur_auth_hash = 0;
 static double sse_lat = 0, sse_lon = 0;
 static int sse_nm = 0, sse_refresh_s = 0, sse_limit = 0;
+static bool sse_alt_geom = false;
 static bool sse_ground = false, feed_is_sse = false;
 
 static void closeSse() {
@@ -673,6 +699,7 @@ static bool openSse(const String &url_tmpl) {
   sse_cur_url = url_tmpl; snprintf(sse_cur_proto, sizeof sse_cur_proto, "%s", feed_proto_cfg);
   sse_cur_auth_hash = authHash(auth_mode, auth_key);
   sse_lat = lat; sse_lon = lon; sse_nm = nm; sse_refresh_s = every; sse_limit = limit; sse_ground = ground;
+  { Lock lock; sse_alt_geom = radar.set.alt_geom; }
   sse_chunked = chunked; sse_chunk_left = 0; sse_chunk_need_crlf = false; sse_skip_line = false;
   sse_line_len = 0; sse_hdr_len = 0; sse_last_rx_ms = millis(); sse_active = true;
   Lock lock; feed_is_sse = true;
@@ -687,7 +714,9 @@ static void sseConsumeLine() {
     if (*p == ' ') p++;
     size_t plen = strlen(p);
     if (plen > 2 && *p == '{') {
-      int n = parseAircraft(p, plen, sse_lat, sse_lon, sse_ground, fresh, sse_limit);
+      bool ageom_now = false;
+      { Lock lock; ageom_now = radar.set.alt_geom; }
+      int n = parseAircraft(p, plen, sse_lat, sse_lon, sse_ground, fresh, sse_limit, ageom_now);
       if (n >= 0) {
         applyParsedFeed(n, sse_lat, sse_lon, sse_cur_url);
         Lock lock; sse_events++;
@@ -707,9 +736,9 @@ static void sseConsumeByte(uint8_t b) {
 
 // Returns 1 while healthy, 0 on network disconnect/timeout (backoff before retry), -1 if settings changed (reconnect right away).
 static int tickSse(const String &url_now, const char *proto_now) {
-  double lat, lon; int nm, limit, every; bool ground; uint32_t ah;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; ah = authHash(feed_auth_cfg, feed_key_cfg); }
-  if (url_now != sse_cur_url || strcmp(proto_now, sse_cur_proto) != 0 || ah != sse_cur_auth_hash || lat != sse_lat || lon != sse_lon || nm != sse_nm || every != sse_refresh_s || limit != sse_limit || ground != sse_ground) return -1;
+  double lat, lon; int nm, limit, every; bool ground, ageom; uint32_t ah;
+  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; ageom = radar.set.alt_geom; ah = authHash(feed_auth_cfg, feed_key_cfg); }
+  if (url_now != sse_cur_url || strcmp(proto_now, sse_cur_proto) != 0 || ah != sse_cur_auth_hash || lat != sse_lat || lon != sse_lon || nm != sse_nm || every != sse_refresh_s || limit != sse_limit || ground != sse_ground || ageom != sse_alt_geom) return -1;
   uint32_t rx_budget = millis() + 250UL;
   while (sse_client.available() && (int32_t)(millis() - rx_budget) < 0) {
     int ch = sse_client.read();
@@ -881,16 +910,30 @@ static bool zone_wanted = false;
 static double zone_lat = 0, zone_lon = 0, zone_for_lat = 1e9, zone_for_lon = 1e9;
 static int weather_fetches = 0;
 static void lookupZone() {
-  bool want; double lat, lon;
-  { Lock lock; want = zone_wanted; lat = zone_lat; lon = zone_lon; if (!want) { zone_known = false; pages.wx = Weather(); } }
-  bool moved = lat != zone_for_lat || lon != zone_for_lon;
+  bool want; double lat, lon; uint32_t wh;
+  char wurl[384], wfmt[16], wauth[16], wkey[97];
+  {
+    Lock lock;
+    want = zone_wanted; lat = zone_lat; lon = zone_lon; wh = weather_cfg_hash;
+    snprintf(wurl, sizeof wurl, "%s", weather_url_cfg[0] ? weather_url_cfg : WEATHER_OPEN_METEO);
+    snprintf(wfmt, sizeof wfmt, "%s", weather_format_cfg);
+    snprintf(wauth, sizeof wauth, "%s", weather_auth_cfg);
+    snprintf(wkey, sizeof wkey, "%s", weather_key_cfg);
+    if (!want) { zone_known = false; pages.wx = Weather(); }
+  }
+  static uint32_t zone_for_hash = 0;
+  bool moved = lat != zone_for_lat || lon != zone_for_lon || wh != zone_for_hash;
   uint32_t now = millis();
   if (!want || (!moved && zone_ms && now - zone_ms < (uint32_t)WEATHER_EVERY_S * 1000UL)) return;
-  zone_for_lat = lat; zone_for_lon = lon;
-  String url = WEATHER_OPEN_METEO, body;
+  zone_for_lat = lat; zone_for_lon = lon; zone_for_hash = wh;
+  String url = wurl, body;
   url.replace("{lat}", String(lat, 2)); url.replace("{lon}", String(lon, 2));     // to about a kilometre: all the weather needs
+  if (url.indexOf("{key}") >= 0) {
+    if (!wkey[0]) { Lock lock; zone_ms = now | 1; return; }
+    url.replace("{key}", wkey);
+  }
   Weather fresh_wx;
-  bool ok = httpsGet(url, body) && parseWeather(body.c_str(), body.length(), fresh_wx);
+  bool ok = httpsGet(url, body, wauth, wkey) && parseWeatherAuto(wfmt, body.c_str(), body.length(), fresh_wx);
   body = String();
   Lock lock;
   if (ok) { pages.wx = fresh_wx; zone_known = true; zone_min = fresh_wx.utc_offset_min; zone_ms = now | 1; weather_fetches++; }
@@ -1090,6 +1133,101 @@ static bool mapSetup() {
   return true;
 }
 
+static bool displaySleeping();
+static void updateRainViewer() {
+  bool want;
+  { Lock lock; want = rain_layer_cfg && radar.set.map && !displaySleeping(); }
+  uint32_t now = millis();
+  if (!want || (rain_ms && now - rain_ms < 600000UL) || WiFi.status() != WL_CONNECTED) return;
+  String body;
+  char host[64], path[96]; long long ts = 0;
+  if (httpsGet(RAINVIEWER_URL, body) && parseRainViewerLatest(body.c_str(), body.length(), host, path, ts)) {
+    Lock lock;
+    bool changed = strcmp(rain_path, path) != 0;
+    memcpy(rain_host, host, sizeof rain_host);
+    memcpy(rain_path, path, sizeof rain_path);
+    rain_ts = ts; rain_ms = now | 1;
+    if (changed) map_built_for = "";
+  } else {
+    rain_ms = (now - 300000UL) | 1;
+  }
+}
+
+static bool otaCheckRemote() {
+  if (WiFi.status() != WL_CONNECTED) { snprintf(ota_check_status, sizeof ota_check_status, "offline"); return false; }
+  String body;
+  if (!httpsGet("https://api.github.com/repos/MurkBRA/RadarMASH/releases/latest", body)) {
+    snprintf(ota_check_status, sizeof ota_check_status, "error");
+    return false;
+  }
+  json::Span root = json::parse(body.c_str(), body.length()), tv, uv;
+  char tag[32] = "", rurl[128] = "";
+  if (!json::isObject(root) || !json::member(root, "tag_name", tv) || !json::string(tv, tag, sizeof tag)) {
+    snprintf(ota_check_status, sizeof ota_check_status, "invalid");
+    return false;
+  }
+  if (json::member(root, "html_url", uv)) json::string(uv, rurl, sizeof rurl);
+  const char *ver = (tag[0] == 'v' || tag[0] == 'V') ? tag + 1 : tag;
+  Lock lock;
+  snprintf(ota_latest, sizeof ota_latest, "%s", ver);
+  snprintf(ota_release_url, sizeof ota_release_url, "%s", rurl);
+  ota_update_avail = (strcmp(ver, FW_VERSION) != 0 && ver[0] != 0);
+  snprintf(ota_check_status, sizeof ota_check_status, "%s", ota_update_avail ? "available" : "up to date");
+  return true;
+}
+
+// Optional RainViewer precipitation tile overlay blended over map_back using the same PSRAM PNG decoder and logoLine.
+struct LogoJob { uint8_t *rgba; int w, h; bool ok; };
+static int logoLine(PNGDRAW *d);
+static uint8_t *rain_rgba_buf = nullptr;
+static void blendRainOverlay(MapImage &img, double lat, double lon, float range_km, int z) {
+  if (!rain_layer_cfg || !rain_path[0] || !rain_host[0] || WiFi.status() != WL_CONNECTED || !psramOk()) return;
+  if (!rain_rgba_buf) rain_rgba_buf = (uint8_t *)heap_caps_malloc(TILE_SIZE * TILE_SIZE * 4, MALLOC_CAP_SPIRAM);
+  if (!rain_rgba_buf) return;
+  const int world = 1 << z;
+  const int tx = ((int)floor(mercatorX(lon, z) / TILE_SIZE) % world + world) % world;
+  const int ty = (int)floor(mercatorY(lat, z) / TILE_SIZE);
+  if (ty < 0 || ty >= world) return;
+  String rurl = String(rain_host) + rain_path + "/256/" + String(z) + "/" + String(tx) + "/" + String(ty) + "/2/1_1.png";
+  uint8_t *data = nullptr; int len = 0;
+  if (!fetchBytes(rurl, data, len)) return;
+  memset(rain_rgba_buf, 0, TILE_SIZE * TILE_SIZE * 4);
+  if (png->openRAM(data, len, logoLine) == PNG_SUCCESS) {
+    if (png->getWidth() == TILE_SIZE && png->getHeight() == TILE_SIZE) {
+      LogoJob rjob{rain_rgba_buf, TILE_SIZE, TILE_SIZE, true};
+      png->decode(&rjob, 0);
+      if (rjob.ok) {
+        const double km_per_px = (double)range_km / RADAR_RADIUS;
+        const double kx = 111.32 * cos(lat * 3.14159265358979 / 180.0);
+        const int op = constrain((int)rain_opacity_cfg, 10, 100);
+        for (int y = 0; y < SCREEN_H; y++) {
+          double my = mercatorY(lat + (CENTRE - y) * km_per_px / 110.57, z) - ty * TILE_SIZE;
+          int sy = (int)floor(my);
+          if (sy < 0 || sy >= TILE_SIZE) continue;
+          for (int x = 0; x < SCREEN_W; x++) {
+            float dx = x - CENTRE, dy = y - CENTRE;
+            if (dx * dx + dy * dy > RADAR_RADIUS * RADAR_RADIUS) continue;
+            double mx = mercatorX(lon + (x - CENTRE) * km_per_px / kx, z) - tx * TILE_SIZE;
+            int sx = (int)floor(mx);
+            if (sx < 0 || sx >= TILE_SIZE) continue;
+            const uint8_t *p = rain_rgba_buf + ((size_t)sy * TILE_SIZE + sx) * 4;
+            int a = p[3] * op / 100;
+            if (a <= 4) continue;
+            uint16_t bg = img.px[y * SCREEN_W + x];
+            int br = (bg >> 11) << 3, bgc = ((bg >> 5) & 63) << 2, bb = (bg & 31) << 3;
+            int r = (br * (255 - a) + p[0] * a) / 255;
+            int g = (bgc * (255 - a) + p[1] * a) / 255;
+            int b = (bb * (255 - a) + p[2] * a) / 255;
+            img.px[y * SCREEN_W + x] = rgb(r, g, b);
+          }
+        }
+      }
+    }
+    png->close();
+  }
+  heap_caps_free(data);
+}
+
 // Rebuild the map when home, range, style or source changes, and retry now and then while tiles are missing.
 static void updateMap() {
   if (raw_tiles_dirty) {
@@ -1097,12 +1235,19 @@ static void updateMap() {
     for (RawTile &r : raw_tiles) { if (r.data) { heap_caps_free(r.data); r.data = nullptr; } }
     raw_next = 0; map_built_for = "";
   }
-  double lat, lon; float range; MapStyle style; bool want; int detail; uint32_t mkh;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; range = radar.range_km; style = radar.set.map_style; want = radar.set.map; detail = radar.set.map_detail; mkh = authHash("m", map_key_cfg); }
+  double lat, lon; float range; MapStyle style; bool want; int detail, mzoom; uint32_t mkh;
+  {
+    Lock lock;
+    lat = radar.home_lat; lon = radar.home_lon; range = radar.range_km;
+    style = effectiveMapStyle(radar.set, radar.clock_min, pages.wx);
+    want = radar.set.map; detail = radar.set.map_detail; mzoom = radar.set.map_zoom_manual;
+    mkh = authHash("m", map_key_cfg);
+  }
   if (!want || !mapSetup()) return;
-  String key = String(lat, 4) + "," + String(lon, 4) + "," + String(range, 0) + "," + String((int)style) + "," + String(detail) + "," + map_url + "," + String(mkh);
+  String key = String(lat, 4) + "," + String(lon, 4) + "," + String(range, 0) + "," + String((int)style) + "," + String(detail) + "," + String(mzoom) + "," + map_url + "," + String(mkh) + "," + String(rain_layer_cfg ? rain_path : "");
   if (key == map_built_for && (map_missing == 0 || millis() - map_built_ms < 60000)) return;   // be gentle on the tile server
-  int missing = composeMap(*map_back, device_tiles, lat, lon, range, style, detail);
+  int missing = composeMap(*map_back, device_tiles, lat, lon, range, style, detail, mzoom);
+  blendRainOverlay(*map_back, lat, lon, range, map_back->zoom);
   Lock lock;
   MapImage *t = map_front; map_front = map_back; map_back = t;
   map_back->version = map_front->version;           // keep the two counters in step so every rebuild looks new
@@ -1135,8 +1280,6 @@ struct DeviceLogos : LogoSource {
   void forgetAll() { for (Entry &e : entries) e.state = EMPTY; }
 };
 static DeviceLogos device_logos;
-
-struct LogoJob { uint8_t *rgba; int w, h; bool ok; };
 
 // One decoded line of a PNG, whatever kind it is, as red, green, blue, alpha.
 static int logoLine(PNGDRAW *d) {
@@ -1226,13 +1369,16 @@ static void feedTask(void *) {
   uint32_t aux_last_ms = 0, route_last_ms = 0, fb_last_ms = 0;
   for (;;) {
     uint32_t began = millis();
-    if (link_wanted) { closeSse(); closeLink(); vTaskDelay(pdMS_TO_TICKS(100)); continue; }
+    if (link_wanted || displaySleeping()) { closeSse(); closeLink(); vTaskDelay(pdMS_TO_TICKS(250)); continue; }
+    if (ota_auto_check_cfg && !ota_auto_done && WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000) {
+      ota_auto_done = true; otaCheckRemote();
+    }
     if (fresh && route_cache && live_mode && WiFi.status() == WL_CONNECTED) {
       String url_now; char proto_now[8];
       { Lock lock; url_now = feed_url; snprintf(proto_now, sizeof proto_now, "%s", feed_proto_cfg); }
       if (useSseFor(url_now, proto_now)) {
         if (!aux_last_ms || millis() - aux_last_ms >= 5000UL) {
-          updateMap(); fetchOneLogo(); lookupZone(); watchWorld(); aux_last_ms = millis();
+          updateRainViewer(); updateMap(); fetchOneLogo(); lookupZone(); watchWorld(); aux_last_ms = millis();
         }
         if (!route_last_ms || millis() - route_last_ms >= 3000UL) {
           lookupRoutes(); route_last_ms = millis();
@@ -1261,7 +1407,7 @@ static void feedTask(void *) {
         continue;
       }
       closeSse();
-      updateMap(); fetchOneLogo();
+      updateRainViewer(); updateMap(); fetchOneLogo();
       lookupZone(); watchWorld();
       pollFeed(); lookupRoutes();
     } else {
@@ -1512,8 +1658,12 @@ static void wifiTick(uint32_t now) {
     }
     wifi_lost_since = 0;
     if (!mdns_up) {
-      mdns_up = MDNS.begin("radarmash");                                   // reachable as radarmash.local
-      configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");             // certificates have dates, so the clock must be right
+      mdns_up = MDNS.begin(cfg.hostname[0] ? cfg.hostname : "radarmash");
+      configTime(0, 0, ntp_primary_cfg[0] ? ntp_primary_cfg : "pool.ntp.org", ntp_secondary_cfg[0] ? ntp_secondary_cfg : nullptr);
+      ntp_reconfig_needed = false;
+    } else if (ntp_reconfig_needed) {
+      configTime(0, 0, ntp_primary_cfg[0] ? ntp_primary_cfg : "pool.ntp.org", ntp_secondary_cfg[0] ? ntp_secondary_cfg : nullptr);
+      ntp_reconfig_needed = false;
     }
   } else {
     if (!wifi_lost_since) {
@@ -1761,15 +1911,37 @@ static uint32_t fps = 0;
 
 static void applyConfig() {                         // caller holds the lock (or nothing else is running yet)
   watch.comeHome(radar);                            // settings are about home: if the scope is away at an emergency, come back
-  clock_auto = cfg.utc_auto; clock_offset_min = cfg.utc_offset_min;
+  clock_auto = cfg.utc_auto; clock_offset_min = cfg.utc_offset_min + (cfg.dst_offset ? 60 : 0);
   // The weather service is only asked when something needs it: the clock's zone, the weather page or dimming by the sun.
-  zone_wanted = cfg.home_set && (cfg.utc_auto || cfg.set.page_weather || cfg.night == 1); zone_lat = cfg.home_lat; zone_lon = cfg.home_lon;
+  zone_wanted = cfg.home_set && (cfg.utc_auto || cfg.set.page_weather || cfg.night == 1 || cfg.set.map_schedule == 2);
+  zone_lat = cfg.wx_follow_home ? cfg.home_lat : cfg.wx_lat;
+  zone_lon = cfg.wx_follow_home ? cfg.home_lon : cfg.wx_lon;
   pages.wx_wanted = zone_wanted; pages.units = cfg.units; pages.overhead_km = cfg.overhead_km;
   pages.units_split = cfg.set.units_split; pages.temp_unit = cfg.set.temp_unit;
   pages.wind_unit = cfg.set.wind_unit; pages.dist_unit = cfg.set.dist_unit;
+  pages.precip_unit = cfg.set.precip_unit; pages.alt_unit = cfg.set.alt_unit; pages.speed_unit = cfg.set.speed_unit;
+  pages.time_12h = cfg.set.time_12h; pages.wx_mask = cfg.set.wx_mask;
   snprintf(pages.airport, sizeof pages.airport, "%s", cfg.board_airport);
   snprintf(api_key_now, sizeof api_key_now, "%s", cfg.api_key);
   snprintf(visitor_types, sizeof visitor_types, "%s", cfg.visitor_types);
+  snprintf(watchlist_cfg, sizeof watchlist_cfg, "%s", cfg.watchlist);
+  snprintf(weather_url_cfg, sizeof weather_url_cfg, "%s", cfg.weather_url);
+  snprintf(weather_format_cfg, sizeof weather_format_cfg, "%s", cfg.weather_format);
+  snprintf(weather_auth_cfg, sizeof weather_auth_cfg, "%s", cfg.weather_auth);
+  snprintf(weather_key_cfg, sizeof weather_key_cfg, "%s", cfg.weather_key);
+  uint32_t wh = 2166136261u;
+  for (const char *p = weather_url_cfg; *p; p++) wh = (wh ^ (uint8_t)*p) * 16777619u;
+  for (const char *p = weather_format_cfg; *p; p++) wh = (wh ^ (uint8_t)*p) * 16777619u;
+  for (const char *p = weather_auth_cfg; *p; p++) wh = (wh ^ (uint8_t)*p) * 16777619u;
+  for (const char *p = weather_key_cfg; *p; p++) wh = (wh ^ (uint8_t)*p) * 16777619u;
+  weather_cfg_hash = wh;
+  if (strcmp(ntp_primary_cfg, cfg.ntp_primary) != 0 || strcmp(ntp_secondary_cfg, cfg.ntp_secondary) != 0) {
+    snprintf(ntp_primary_cfg, sizeof ntp_primary_cfg, "%s", cfg.ntp_primary);
+    snprintf(ntp_secondary_cfg, sizeof ntp_secondary_cfg, "%s", cfg.ntp_secondary);
+    ntp_reconfig_needed = true;
+  }
+  rain_layer_cfg = cfg.rain_layer; rain_opacity_cfg = cfg.rain_opacity;
+  ota_auto_check_cfg = cfg.ota_auto_check;
   page_cycle_s = cfg.page_cycle_s;
   radar.pages = &pages;
   bool was_live = live_mode, moved = radar.home_lat != cfg.home_lat || radar.home_lon != cfg.home_lon;
@@ -1794,11 +1966,14 @@ static void applyConfig() {                         // caller holds the lock (or
 }
 // The backlight follows the setting, or the night setting when it is night. Called on a change and once a second.
 static bool night_now = false;
+static bool displaySleeping() { return cfg.brightness == 0 && !night_now && wake_until_ms == 0; }
 static void applyBacklight() {
   int clock_min; Weather wx;
   { Lock lock; clock_min = radar.clock_min; wx = pages.wx; }
   night_now = isNight(cfg.night, clock_min, wx, cfg.night_start_min, cfg.night_end_min);
-  int want = (night_now ? cfg.night_brightness : cfg.brightness) * 1023 / 100;
+  int pct = night_now ? cfg.night_brightness : cfg.brightness;
+  if (pct == 0 && wake_until_ms && (int32_t)(millis() - wake_until_ms) < 0) pct = 35;
+  int want = pct * 1023 / 100;
   if (want != brightness) setBacklight(want);
 }
 static void markDirty() { cfg_dirty = true; cfg_dirty_ms = millis(); }
@@ -1950,6 +2125,12 @@ static void hStatus() {
   j += ",\"map\":" + String(radar.map ? "true" : "false") + ",\"map_zoom\":" + String(map_front ? map_front->zoom : -1);
   j += ",\"map_tiles\":" + String(map_tiles_fetched) + ",\"map_tile_failures\":" + String(map_tiles_failed) + ",\"map_decode_failures\":" + String(map_decode_failed);
   j += ",\"time_set\":" + String(time(nullptr) > 1700000000 ? "true" : "false") + ",\"verify_certs\":" + String(verify_certs ? "true" : "false");
+  j += ",\"ntp_state\":\"" + String(WiFi.status() != WL_CONNECTED ? "offline" : time(nullptr) > 1700000000 ? "synced" : "syncing") +
+       "\",\"ntp_last_sync\":" + String((long)ntp_last_sync) + ",\"ntp_primary\":\"" + String(ntp_primary_cfg) + "\",\"ntp_secondary\":\"" + String(ntp_secondary_cfg) + "\"";
+  j += ",\"weather_key_set\":" + String(weather_key_cfg[0] ? "true" : "false") + ",\"hostname\":\"" + String(cfg.hostname) + "\"";
+  j += ",\"rain_ready\":" + String(rain_path[0] ? "true" : "false") + ",\"rain_ts\":" + String((long)rain_ts) + ",\"sleeping\":" + String(displaySleeping() ? "true" : "false");
+  j += ",\"ota_auto_check\":" + String(ota_auto_check_cfg ? "true" : "false") + ",\"ota_update_avail\":" + String(ota_update_avail ? "true" : "false") +
+       ",\"ota_latest\":\"" + String(ota_latest) + "\",\"ota_check_status\":\"" + String(ota_check_status) + "\",\"ota_release_url\":\"" + String(ota_release_url) + "\"";
   j += ",\"links_opened\":" + String(links_opened) + ",\"links_reused\":" + String(links_reused);
   j += ",\"fail_code\":" + String(fail_code) + ",\"fail_age_s\":" + String(fail_ms ? (int)((millis() - fail_ms) / 1000) : -1);
   j += ",\"logos\":" + String(logos_loaded) + ",\"logos_missing\":" + String(logos_missing);
@@ -2002,6 +2183,58 @@ static void startAlertTest() {
   watch.comeHome(radar, "test"); watch = Watch(); watch.found(&a, 1); watch_test_until = (millis() + 180000UL) | 1;
 }
 static void hAlertTest() { touch(); startAlertTest(); ok(); }
+static void hAlertPreview() {
+  touch();
+  String kind = server.arg("kind");
+  if (kind == "jumbo") { Lock lock; visitors.say("JUMBO A388", "EMIRATES EK001 FL380", millis(), 8000); ok(); return; }
+  if (kind == "heli") { Lock lock; visitors.say("HELICOPTERO EC35", "SAMU 1200ft 110kt", millis(), 8000); ok(); return; }
+  if (kind == "watch") { Lock lock; visitors.say("ALERTA BAW123", "B77W 18km NE FL350", millis(), 8000); ok(); return; }
+  startAlertTest(); ok();
+}
+static void hNtpSync() {
+  touch();
+  uint32_t now = millis();
+  if (ntp_sync_req_ms && now - ntp_sync_req_ms < 10000UL) { server.send(429, "application/json", "{\"error\":\"wait 10s\"}"); return; }
+  if (WiFi.status() != WL_CONNECTED) { server.send(409, "application/json", "{\"error\":\"offline\"}"); return; }
+  ntp_sync_req_ms = now | 1;
+  configTime(0, 0, ntp_primary_cfg[0] ? ntp_primary_cfg : "pool.ntp.org", ntp_secondary_cfg[0] ? ntp_secondary_cfg : nullptr);
+  ok();
+}
+static void hWake() { touch(); wake_until_ms = (millis() + 5UL * 60UL * 1000UL) | 1; applyBacklight(); ok(); }
+static void hShowQr() {
+  touch();
+  String ip = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String(AP_IP);
+  Lock lock;
+  snprintf(radar.qr_url, sizeof radar.qr_url, "http://%s/", ip.c_str());
+  qr_until_ms = (millis() + 20000UL) | 1;
+  ok();
+}
+static void hOtaCheck() {
+  touch();
+  bool okr = otaCheckRemote();
+  String j = String("{\"ok\":") + (okr ? "true" : "false") + ",\"current\":\"" FW_VERSION "\",\"latest\":\"" + ota_latest +
+             "\",\"update_available\":" + (ota_update_avail ? "true" : "false") + ",\"status\":\"" + ota_check_status +
+             "\",\"url\":\"" + ota_release_url + "\"}";
+  server.send(okr ? 200 : 502, "application/json", j);
+}
+static void hFactoryReset() {
+  touch();
+  prefs.clear();
+  wifi_config_t none = {};
+  rememberWifi(none); storeKnown(SavedNetworks());
+  server.send(200, "application/json", "{\"ok\":true,\"rebooting\":true}");
+  delay(200);
+  ESP.restart();
+}
+static void hI18n() {
+  String lang = server.arg("lang");
+  const uint8_t *gz = nullptr; size_t sz = 0;
+  if (!findI18nGz(lang.c_str(), gz, sz)) findI18nGz("en", gz, sz);
+  if (!gz || !sz) { server.send(404, "application/json", "{}"); return; }
+  server.sendHeader("Content-Encoding", "gzip");
+  server.sendHeader("Cache-Control", "public, max-age=86400");
+  server.send_P(200, "application/json; charset=utf-8", (const char *)gz, sz);
+}
 
 // One-line control for other things on the network: /api/do?page=weather&brightness=40 (GET, POST or PUT). Each
 // name=value is carried out in turn; the first that makes no sense stops it. See core/control.h for the names.
@@ -2130,6 +2363,7 @@ void setup() {
   radar.logos = &device_logos;
   cacheSetup();
   loadConfig();                                                // saved settings, before anything is drawn
+  radar.page = cfg.set.start_page < (int)Page::Count ? cfg.set.start_page : 0;
   if (psramOk()) {                                             // with the external memory, keep the still background ready
     void *mem = heap_caps_malloc(sizeof(ScopeCache), MALLOC_CAP_SPIRAM);
     if (mem) radar.cache = new (mem) ScopeCache();
@@ -2146,7 +2380,7 @@ void setup() {
   panelInit(cold);
 
   WiFi.mode(WIFI_STA);
-  WiFi.setHostname("radarmash");
+  WiFi.setHostname(cfg.hostname[0] ? cfg.hostname : "radarmash");
   uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);                         // (WiFi.macAddress() reads zeros this early)
   snprintf(ap_name, sizeof ap_name, "RadarMASH-%02X%02X", mac[4], mac[5]);
@@ -2190,7 +2424,7 @@ void setup() {
 
   // Anything arriving over the open setup hotspot is sent to the Wi-Fi page; only that page's own calls get through.
   server.addMiddleware([](WebServer &s, Middleware::Callback next) -> bool {
-    if (!viaSetupAp() || s.uri() == "/wifi" || s.uri().startsWith("/api/wifi")) return next();
+    if (!viaSetupAp() || s.uri() == "/wifi" || s.uri() == "/api/i18n" || s.uri().startsWith("/api/wifi")) return next();
     s.sendHeader("Location", "http://" AP_IP "/wifi");
     s.send(302, "text/plain", "");
     return true;
@@ -2224,6 +2458,13 @@ void setup() {
   server.on("/api/settings", HTTP_POST, KEYED(hSettingsPost));
   server.on("/api/fonts", hFonts);
   server.on("/api/do", KEYED(hDo));                    // any method: GET for a Stream Deck, PUT or POST for the tidy-minded
+  server.on("/api/i18n", HTTP_GET, hI18n);
+  server.on("/api/ntp/sync", HTTP_POST, KEYED(hNtpSync));
+  server.on("/api/wake", HTTP_POST, KEYED(hWake));
+  server.on("/api/show-qr", HTTP_POST, KEYED(hShowQr));
+  server.on("/api/ota/check", HTTP_POST, KEYED(hOtaCheck));
+  server.on("/api/factory-reset", HTTP_POST, KEYED(hFactoryReset));
+  server.on("/api/alert-preview", HTTP_POST, KEYED(hAlertPreview));
   server.on("/api/press", HTTP_POST, KEYED(hPress));
   server.on("/api/double", HTTP_POST, KEYED(hDouble));
   server.on("/api/hold", HTTP_POST, KEYED(hHold));
@@ -2256,7 +2497,7 @@ void loop() {
 
   const bool held = digitalRead(PIN_BTN) == LOW;             // active low
   static bool was_held = false;
-  if (held != was_held) { was_held = held; last_activity_ms = now; }
+  if (held != was_held) { was_held = held; last_activity_ms = now; if (held && qr_until_ms) { Lock lock; qr_until_ms = 0; radar.qr_url[0] = 0; } if (held && cfg.brightness == 0) wake_until_ms = (now + 5UL * 60UL * 1000UL) | 1; }
   Press press = button.feed(held, now);
   if (press == Press::Reset) {                               // five quick presses: forget the control key
     Lock lock;

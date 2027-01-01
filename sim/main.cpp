@@ -15,6 +15,7 @@
 #include "../core/pages.h"
 #include "../core/radar.h"
 #include "admin_html.h"
+#include "i18n_data.h"
 #include "wifi_html.h"
 #include "live.h"
 #include "logos.h"
@@ -353,8 +354,26 @@ static int serve(int port) {
       auto pairs = queryPairs(query);
       for (const auto &kv : pairs) if (kv.first == "key") key = kv.second;
       // With a control key set, only looking is free: the screen, the pages themselves and the status.
-      const bool open_to_all = !post && method != "PUT" && (path == "/" || path == "/frame" || path == "/admin" || path == "/wifi" || path == "/api/status" || path == "/api/fonts");
+      const bool open_to_all = !post && method != "PUT" && (path == "/" || path == "/frame" || path == "/admin" || path == "/wifi" || path == "/api/status" || path == "/api/fonts" || path == "/api/i18n");
       if (!open_to_all && !keyOk(cfg.api_key, key.c_str())) respondText(fd, "{\"error\":\"key needed\"}", "application/json", 401);
+      else if (path == "/api/i18n") {
+        std::string lg = "en";
+        for (const auto &kv : pairs) if (kv.first == "lang") lg = kv.second;
+        const uint8_t *gz = nullptr; size_t sz = 0;
+        if (!findI18nGz(lg.c_str(), gz, sz)) findI18nGz("en", gz, sz);
+        if (!gz || !sz) respondText(fd, "{}", "application/json", 404);
+        else {
+          char h[220];
+          int hl = snprintf(h, sizeof h, "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Encoding: gzip\r\nContent-Length: %zu\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n", sz);
+          sendAll(fd, h, (size_t)hl); sendAll(fd, gz, sz);
+        }
+      }
+      else if (path == "/api/ntp/sync" && post) respondText(fd, "{\"ok\":true}", "application/json");
+      else if (path == "/api/wake" && post) respondText(fd, "{\"ok\":true}", "application/json");
+      else if (path == "/api/show-qr" && post) { snprintf(radar.qr_url, sizeof radar.qr_url, "http://127.0.0.1:8360/"); respondText(fd, "{\"ok\":true}", "application/json"); }
+      else if (path == "/api/ota/check" && post) respondText(fd, "{\"ok\":true,\"current\":\"sim\",\"latest\":\"sim\",\"update_available\":false,\"status\":\"up to date\",\"url\":\"\"}", "application/json");
+      else if (path == "/api/factory-reset" && post) respondText(fd, "{\"ok\":true,\"rebooting\":false}", "application/json");
+      else if (path == "/api/alert-preview" && post) { startAlertTest(); respondText(fd, "ok"); }
       else if (path == "/api/do") { int code; std::string out = doRequest(pairs, code); respondText(fd, out, "application/json", code); }
       else if (path == "/frame") { render(nowMs()); auto b = bmp(); respond(fd, "image/bmp", b.data(), b.size()); }
       else if (path == "/admin") respond(fd, "text/html", ADMIN_HTML, sizeof ADMIN_HTML - 1);

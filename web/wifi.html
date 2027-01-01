@@ -22,26 +22,32 @@
   .row { display:flex; align-items:center; gap:8px; margin-top:6px; color:var(--dim); font-size:14px; }
 </style>
 <main>
-  <h1>RadarMASH Wi-Fi setup</h1>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 12px;flex-wrap:wrap">
+    <h1 style="margin:0" data-i18n="wifi_setup_title">RadarMASH Wi-Fi setup</h1>
+    <div style="display:flex;align-items:center;gap:8px">
+      <a href="/" style="color:var(--accent);font-size:14px;text-decoration:none" data-i18n="back_admin">Back to settings</a>
+      <select id="uiLang" aria-label="Language" dir="ltr" style="font:inherit;font-size:13px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 6px"></select>
+    </div>
+  </div>
   <section>
-    <div style="display:flex;justify-content:space-between;align-items:center"><strong>Networks nearby</strong><button id="rescan">Look again</button></div>
-    <ul id="nets"><li><span>Looking…</span></li></ul>
+    <div style="display:flex;justify-content:space-between;align-items:center"><strong data-i18n="wifi_nearby">Networks nearby</strong><button id="rescan" data-i18n="wifi_rescan">Look again</button></div>
+    <ul id="nets"><li><span data-i18n="wifi_looking">Looking…</span></li></ul>
   </section>
   <section>
-    <label for="ssid">Network name</label><input type="text" id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-    <label for="pass">Password</label><input type="password" id="pass" maxlength="63" autocomplete="new-password">
-    <div class="row"><input type="checkbox" id="show"><label for="show" style="margin:0">show password</label></div>
-    <button class="go" id="join">Join</button> <button id="save">Save without joining</button>
+    <label for="ssid" data-i18n="wifi_ssid">Network name</label><input type="text" id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <label for="pass" data-i18n="wifi_pass">Password</label><input type="password" id="pass" maxlength="63" autocomplete="new-password">
+    <div class="row"><input type="checkbox" id="show"><label for="show" style="margin:0" data-i18n="wifi_show_pass">show password</label></div>
+    <button class="go" id="join" data-i18n="wifi_join">Join</button> <button id="save" data-i18n="wifi_save_only">Save without joining</button>
     <p id="msg"></p>
     <p class="hint">Save without joining is for a network that is not here: one at another house, say, typed in before the radar goes there. The radar cannot check those details until it gets there.</p>
     <p class="hint">The password is stored on the radar only, and the radar never sends it back to this page: if a field is already filled in, your browser did that. Networks on 2.4 GHz only: the radar cannot see 5 GHz ones.</p>
   </section>
   <section>
-    <strong>Saved networks</strong>
-    <ul id="saved"><li><span>Looking…</span></li></ul>
+    <strong data-i18n="wifi_saved">Saved networks</strong>
+    <ul id="saved"><li><span data-i18n="wifi_looking">Looking…</span></li></ul>
     <p class="hint" id="room">The radar joins whichever of its saved networks is in range, the strongest first.</p>
     <p class="hint">Forget every Wi-Fi network the radar has saved. It then starts its setup hotspot; no other setting is changed.</p>
-    <button id="forget">Forget all saved Wi-Fi</button>
+    <button id="forget" data-i18n="wifi_forget_all">Forget all saved Wi-Fi</button>
     <p id="fmsg"></p>
   </section>
 </main>
@@ -151,6 +157,38 @@ $('#forget').onclick = async () => {
   $('#forget').disabled = false;
   saved();
 };
+const UI_LANGS = [['en','English'],['pt-BR','Português (Brasil)'],['es','Español'],['de','Deutsch'],['fr','Français'],['pl','Polski'],['ja','日本語'],['nl','Nederlands'],['ko','한국어'],['it','Italiano'],['hu','Magyar'],['he','עברית'],['cs','Čeština'],['sv','Svenska'],['uk','Українська'],['ar','العربية'],['th','ไทย'],['ru','Русский'],['tr','Türkçe']];
+let uiDict = {};
+function pickInitialLang() {
+  try { const s = localStorage.getItem('radarmash-ui-lang'); if (s && UI_LANGS.some(x => x[0] === s)) return s; } catch (e) {}
+  for (const tag of (navigator.languages || [navigator.language || 'en'])) {
+    const lo = String(tag).toLowerCase().replace('_', '-');
+    const exact = UI_LANGS.find(x => x[0].toLowerCase() === lo);
+    if (exact) return exact[0];
+    const base = lo.split('-')[0];
+    const hit = UI_LANGS.find(x => x[0].toLowerCase().split('-')[0] === base);
+    if (hit) return hit[0];
+  }
+  return 'pt-BR';
+}
+async function applyUiLang(code) {
+  try {
+    const r = await fetch('/api/i18n?lang=' + encodeURIComponent(code));
+    if (r.ok) uiDict = await r.json();
+  } catch (e) {}
+  document.documentElement.lang = code;
+  document.documentElement.dir = uiDict._rtl === '1' ? 'rtl' : 'ltr';
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    const v = uiDict[el.dataset.i18n];
+    if (v) el.textContent = v;
+  }
+  try { localStorage.setItem('radarmash-ui-lang', code); } catch (e) {}
+}
+const ls = $('#uiLang');
+for (const [c, n] of UI_LANGS) ls.add(new Option(n, c));
+ls.value = pickInitialLang();
+ls.onchange = () => applyUiLang(ls.value);
+applyUiLang(ls.value);
 // A phone can lose the hotspot while the radar tries a network. When it comes back, say how that went.
 fetch('/api/wifi/status').then(r => r.json()).then(s => { if (s.state === 'joining' || s.state === 'failed') watch(); }).catch(() => {});
 scan();

@@ -35,8 +35,8 @@ static inline Color restyle(Color c, MapStyle style) {
   return style == MapStyle::Green ? rgb(v / 6, v, v / 2) : rgb(v * 3 / 4, v * 13 / 16, v);
 }
 
-int composeMap(MapImage &out, TileSource &src, double home_lat, double home_lon, float range_km, MapStyle style, int detail) {
-  const int zoom = zoomForRange(home_lat, range_km, detail);
+int composeMap(MapImage &out, TileSource &src, double home_lat, double home_lon, float range_km, MapStyle style, int detail, int manual_zoom) {
+  const int zoom = (manual_zoom >= 1 && manual_zoom <= 17) ? manual_zoom : zoomForRange(home_lat, range_km, detail);
   const int world_tiles = 1 << zoom;
   const double km_per_px = (double)range_km / RADAR_RADIUS;
   const double km_per_deg_lon = 111.32 * cos(home_lat * PI_D / 180.0);

@@ -17,9 +17,26 @@ namespace rm {
 enum class Shape : uint8_t { Unknown, Light, Narrow, Wide, Heli, Military };
 enum class Units : uint8_t { MetricKmh, MetricMph, MetricKnots, Imperial, Count };   // C km/h, C mph, C knots, F mph
 enum class TempUnit : uint8_t { C, F, Count };
-enum class WindUnit : uint8_t { Kmh, Mph, Knots, Count };
-enum class DistUnit : uint8_t { Km, Mi, Count };
+enum class WindUnit : uint8_t { Kmh, Mph, Knots, Ms, MatchAircraft, Count };
+enum class DistUnit : uint8_t { Km, Mi, Nm, Count };
+enum class PrecipUnit : uint8_t { Mm, In, Count };
+enum class AltUnit : uint8_t { Ft, M, Fl, Count };
+enum class SpeedUnit : uint8_t { Kt, Kmh, Mph, Count };
 enum class Lang : uint8_t { PtBr, En, Es, Count };
+
+// Weather card visibility bitmask (all on by default).
+enum WxBit : uint16_t {
+  WX_ICON = 1 << 0, WX_TEMP = 1 << 1, WX_FEELS = 1 << 2, WX_PRECIP = 1 << 3,
+  WX_HUMIDITY = 1 << 4, WX_CLOUD = 1 << 5, WX_WIND = 1 << 6, WX_GUSTS = 1 << 7,
+  WX_PRESSURE = 1 << 8, WX_VISIBILITY = 1 << 9, WX_SUN = 1 << 10, WX_FORECAST = 1 << 11,
+  WX_ALL = 0x0FFF
+};
+// Alert category bitmask (matching official radar360 event groups).
+enum AlertBit : uint8_t {
+  ALERT_JUMBO = 1 << 0, ALERT_HELI = 1 << 1, ALERT_RARE_MIL = 1 << 2, ALERT_EMERG = 1 << 3,
+  ALERT_HEAVY = 1 << 4, ALERT_MILESTONE = 1 << 5, ALERT_ARRIVALS = 1 << 6,
+  ALERT_DEFAULT = ALERT_JUMBO | ALERT_RARE_MIL | ALERT_EMERG
+};
 
 const char *langCode(Lang l);   // "pt-BR", "en", "es"
 
@@ -44,14 +61,20 @@ inline WindUnit effWindUnit(Units u, bool split, WindUnit w) {
 inline DistUnit effDistUnit(Units u, bool split, DistUnit d) { return split ? d : (u == Units::Imperial ? DistUnit::Mi : DistUnit::Km); }
 inline int altitudeMeters(int altitude_ft) { return (int)lroundf(altitude_ft * 0.3048f); }
 inline int speedKmh(float speed_kt) { return (int)lroundf(speed_kt * 1.852f); }
+inline int speedMph(float speed_kt) { return (int)lroundf(speed_kt * 1.150779f); }
+inline float windMs(float kmh) { return kmh / 3.6f; }
 inline int distanceMiles(float distance_km) { return (int)lroundf(distance_km * 0.621371192f); }
 inline float milesOf(float distance_km) { return distance_km * 0.621371192f; }
+inline int distanceNm(float distance_km) { return (int)lroundf(distance_km * 0.539956803f); }
+inline float nmOf(float distance_km) { return distance_km * 0.539956803f; }
+inline float inchesOf(float mm) { return mm * 0.0393701f; }
 
 constexpr int TRAIL_POINTS = 16;
 
 struct Aircraft {
   char hex[7] = "";            // ICAO 24-bit address: what identifies an aircraft from one update to the next
   char callsign[9] = "";
+  char reg[10] = "";          // registration, e.g. PR-MYK
   char airline[26] = "";      // operator name, empty if unknown
   char airline_icao[4] = "";  // operator code, e.g. RYR; from the callsign or the route lookup
   char type[5] = "";          // ICAO type, e.g. B77W
@@ -83,6 +106,31 @@ struct Settings {
   TempUnit temp_unit = TempUnit::C;
   WindUnit wind_unit = WindUnit::Kmh;
   DistUnit dist_unit = DistUnit::Km;
+  PrecipUnit precip_unit = PrecipUnit::Mm;
+  AltUnit alt_unit = AltUnit::Ft;
+  SpeedUnit speed_unit = SpeedUnit::Kt;
+  bool time_12h = false;            // false: 24h clock; true: 12h clock with a/p indicator
+  bool show_vectors = false;        // short heading vector ahead of each aircraft
+  bool compact_card = false;        // tighter large detail card leaving more of the scope visible
+  bool card_auto = false;           // pop the large card up briefly for the highlighted aircraft, then hide it
+  bool alt_geom = false;            // prefer geometric (WGS84) altitude when reported by the feed
+  uint8_t credit_opacity = 65;      // 0..100 (0 hides map credit)
+  uint8_t hud_opacity = 100;        // 0..100 (range label and N marker)
+  uint8_t label_limit = 0;          // 0 = all, 1 = selected only, else max callsign labels shown
+  uint8_t card_opacity = 88;        // 30..100
+  uint8_t card_seconds = 8;         // 5..30 (when card_auto)
+  uint16_t card_pause_s = 30;       // 10..300 (pause between auto cards)
+  char card_fields[9] = "1347";     // digits 1..9 chosen/ordered for large card (max 6 drawn so screen stays clean)
+  uint16_t wx_mask = WX_ALL;        // weather card field visibility mask
+  uint8_t alert_mask = ALERT_DEFAULT;
+  uint8_t alert_seconds = 15;       // 5..30
+  uint8_t start_page = 0;           // 0 radar, 1 weather, 2 board, 3 log
+  int8_t map_zoom_manual = 0;       // 0 = auto, 1..17 = manual tile zoom override
+  uint8_t map_schedule = 0;         // 0 = manual map_style, 1 = local time, 2 = sunrise/sunset
+  int16_t map_bright_min = 7 * 60;  // local minutes for bright map start (when map_schedule == 1)
+  int16_t map_dark_min = 19 * 60;   // local minutes for dark map start (when map_schedule == 1)
+  uint32_t min_alt_ft = 0;          // airborne altitude filter min (ft)
+  uint32_t max_alt_ft = 60000;      // airborne altitude filter max (ft)
   bool sweep = true;          // rotating sweep and its trail
   bool rings = true;          // range rings and axes
   bool labels = true;         // callsign next to each aircraft
@@ -170,6 +218,9 @@ constexpr float AUTO_RANGE_MAX_KM = 80;   // how far out "the range follows the 
 struct PageData;                          // see pages.h
 
 inline bool useMiles(const Settings &s) { return effDistUnit(s.units, s.units_split, s.dist_unit) == DistUnit::Mi; }
+inline bool useNm(const Settings &s) { return effDistUnit(s.units, s.units_split, s.dist_unit) == DistUnit::Nm; }
+inline AltUnit effAltUnit(const Settings &s) { return s.units_split ? s.alt_unit : (s.metric ? AltUnit::M : AltUnit::Fl); }
+inline SpeedUnit effSpeedUnit(const Settings &s) { return s.units_split ? s.speed_unit : (s.metric ? SpeedUnit::Kmh : SpeedUnit::Kt); }
 
 struct Radar {
   Settings set;
@@ -186,6 +237,7 @@ struct Radar {
   bool clock_utc = false;                       // the time is UTC, not local: shown with a Z
   char alert[24] = "", alert2[40] = "";         // two lines of notice at the top; empty for none (see alert.h)
   uint8_t alert_style = 0;                      // 0: an emergency, red and flashing. 1: a visitor, amber and steady
+  char qr_url[64] = "";                         // when non-empty, draws a scannable QR code card centred on screen
   uint8_t page = 0;                             // which page is showing (a Page; 0 is the radar)
   uint32_t page_since_ms = 0;
   const PageData *pages = nullptr;              // what the other pages draw from, owned by the caller; see pages.h

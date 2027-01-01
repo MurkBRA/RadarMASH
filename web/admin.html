@@ -362,24 +362,27 @@
       <p class="sub"><span id="hdrhost">—</span> · <span id="hdrver">conectando…</span></p>
     </div>
     <div class="hstatus">
-      <div class="line1"><span class="dot" id="dot"></span><span id="hdrsummary">Conectando…</span></div>
+      <div class="line1">
+        <select id="uiLang" aria-label="Language" dir="ltr" style="width:auto;min-height:28px;padding:3px 6px;font-size:12px;margin-inline-end:6px"></select>
+        <span class="dot" id="dot"></span><span id="hdrsummary">Conectando…</span>
+      </div>
       <div style="margin-top:4px"><span class="pill" id="modepill">AGUARDANDO</span></div>
     </div>
   </header>
 
   <nav class="tabs" role="tablist">
-    <button type="button" class="on" data-tab="radar">Radar</button>
-    <button type="button" data-tab="screen">Tela</button>
-    <button type="button" data-tab="pages">Páginas</button>
-    <button type="button" data-tab="api">API</button>
-    <button type="button" data-tab="system">Sistema</button>
-    <button type="button" data-tab="help">Ajuda</button>
+    <button type="button" class="on" data-tab="radar" data-i18n="tab_radar">Radar</button>
+    <button type="button" data-tab="screen" data-i18n="tab_screen">Tela</button>
+    <button type="button" data-tab="pages" data-i18n="tab_pages">Páginas</button>
+    <button type="button" data-tab="api" data-i18n="tab_api">API</button>
+    <button type="button" data-tab="system" data-i18n="tab_system">Sistema</button>
+    <button type="button" data-tab="help" data-i18n="tab_help">Ajuda</button>
   </nav>
 
   <!-- ==================== TAB: RADAR ==================== -->
   <section class="tab on" id="tab-radar">
     <div class="card">
-      <h2>Fonte de Dados ADS-B <span class="pill" id="feedbadge">—</span></h2>
+      <h2><span data-i18n="adsb_title">Fonte de Dados ADS-B</span> <span class="pill" id="feedbadge">—</span></h2>
       <div class="grid">
         <label class="field">Modo de operação
           <select data-k="live" data-bool>
@@ -395,10 +398,22 @@
         </label>
         <div style="display:flex;align-items:flex-end">
           <label class="sw" style="width:100%">
-            <span>Incluir em solo</span>
+            <span data-i18n="include_ground">Incluir em solo</span>
             <span class="sw-box"><input type="checkbox" data-k="include_ground"><span class="sw-track"></span></span>
           </label>
         </div>
+        <label class="field"><span data-i18n="alt_ref">Referência de altitude</span>
+          <select data-k="alt_geom" data-bool>
+            <option value="false" data-i18n="alt_baro">Barométrica (1013.25 hPa)</option>
+            <option value="true" data-i18n="alt_geom">Geométrica (WGS84)</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="alt_min">Altitude mín. (ft)</span>
+          <input type="number" min="0" max="60000" step="500" data-k="min_alt_ft">
+        </label>
+        <label class="field"><span data-i18n="alt_max">Altitude máx. (ft)</span>
+          <input type="number" min="1000" max="60000" step="500" data-k="max_alt_ft">
+        </label>
       </div>
 
       <div class="stats s3">
@@ -485,8 +500,13 @@
     </div>
 
     <div class="card">
-      <h2>Sua Posição</h2>
+      <h2 data-i18n="pos_title">Sua Posição</h2>
       <div class="grid">
+        <label class="field full"><span data-i18n="city_preset">Atalho de cidade (opcional)</span>
+          <select id="citypreset">
+            <option value="">— Selecionar cidade —</option>
+          </select>
+        </label>
         <label class="field">Latitude (-90 a 90)
           <input type="number" step="0.00001" placeholder="-16.61938" id="lat">
         </label>
@@ -513,21 +533,39 @@
   <!-- ==================== TAB: TELA ==================== -->
   <section class="tab" id="tab-screen">
     <div class="card">
-      <h2>Visor &amp; Horário</h2>
+      <h2 data-i18n="screen_title">Visor &amp; Horário</h2>
       <div class="grid">
         <label class="field">
-          <span class="field-head"><span>Brilho do visor</span><b data-show="brightness">—</b></span>
-          <input type="range" min="1" max="100" data-k="brightness">
+          <span class="field-head"><span data-i18n="brightness">Brilho do visor</span><b data-show="brightness">—</b></span>
+          <input type="range" min="0" max="100" data-k="brightness">
+          <div class="presets" style="margin-top:6px">
+            <button type="button" id="wakebtn" data-i18n="wake_5m">Acordar por 5 min</button>
+          </div>
+          <p class="note">0% desliga a tela e pausa as consultas ADS-B, mantendo Wi-Fi, NTP, painel web e OTA ativos.</p>
         </label>
-        <label class="field">Fonte tipográfica
+        <label class="field"><span data-i18n="font">Fonte tipográfica</span>
           <select data-k="font" id="font"></select>
         </label>
+        <label class="field"><span data-i18n="start_page">Tela inicial</span>
+          <select data-k="start_page" data-num>
+            <option value="0" data-i18n="page_radar">Radar</option>
+            <option value="1" data-i18n="page_weather">Clima</option>
+            <option value="2" data-i18n="page_board">Painel do aeroporto</option>
+            <option value="3" data-i18n="page_log">Registro</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="time_format">Formato da hora</span>
+          <select data-k="time_12h" data-bool>
+            <option value="false" data-i18n="time_24h">24 horas</option>
+            <option value="true" data-i18n="time_12h">12 horas</option>
+          </select>
+        </label>
         <label class="field">
-          <span class="field-head"><span>Velocidade da varredura</span><b data-secs="sweep_seconds">—</b></span>
+          <span class="field-head"><span data-i18n="sweep_speed">Velocidade da varredura</span><b data-secs="sweep_seconds">—</b></span>
           <input type="range" min="2" max="30" data-k="sweep_seconds">
         </label>
         <label class="field">
-          <span class="field-head"><span>Cauda da varredura</span><b data-show="sweep_glow">—</b></span>
+          <span class="field-head"><span data-i18n="sweep_glow">Cauda da varredura</span><b data-show="sweep_glow">—</b></span>
           <input type="range" min="0" max="100" step="5" data-k="sweep_glow">
           <div class="presets">
             <button type="button" data-glow="0">0%</button>
@@ -537,34 +575,77 @@
           </div>
           <p class="note">Cauda menor desenha menos pixels e aumenta a fluidez da tela.</p>
         </label>
-        <label class="field">Fuso horário do relógio
+        <label class="field"><span data-i18n="tz_mode">Fuso horário do relógio</span>
           <select data-k="utc_auto" data-bool>
-            <option value="true">Automático pela posição</option>
-            <option value="false">Definir manualmente</option>
+            <option value="true" data-i18n="tz_auto">Automático pela posição</option>
+            <option value="false" data-i18n="tz_manual">Definir manualmente</option>
           </select>
         </label>
-        <label class="field" id="utcoffwrap">Deslocamento UTC manual
+        <label class="field" id="utcoffwrap"><span data-i18n="utc_offset">Deslocamento UTC manual</span>
           <select data-k="utc_offset_min" data-num id="utcoff"></select>
         </label>
-        <label class="field">Modo noturno
+        <div class="full" id="dstwrap">
+          <label class="sw">
+            <span data-i18n="dst_plus1">Horário de verão (+1h)</span>
+            <span class="sw-box"><input type="checkbox" data-k="dst_offset"><span class="sw-track"></span></span>
+          </label>
+        </div>
+        <label class="field"><span data-i18n="night_mode">Modo noturno</span>
           <select data-k="night" data-num>
-            <option value="0">Nunca</option>
-            <option value="1">Do pôr ao nascer do sol</option>
-            <option value="2">Entre horários fixos</option>
+            <option value="0" data-i18n="night_never">Nunca</option>
+            <option value="1" data-i18n="night_sun">Do pôr ao nascer do sol</option>
+            <option value="2" data-i18n="night_fixed">Entre horários fixos</option>
           </select>
         </label>
         <label class="field" id="nightrow">
-          <span class="field-head"><span>Brilho noturno</span><b data-show="night_brightness">—</b></span>
+          <span class="field-head"><span data-i18n="night_bright">Brilho noturno</span><b data-show="night_brightness">—</b></span>
           <input type="range" min="1" max="100" data-k="night_brightness">
         </label>
         <div class="field full" id="nighttimes">
-          Horários do modo noturno
+          <span data-i18n="night_hours">Horários do modo noturno</span>
           <div class="inline">
             <input type="time" data-time="night_start_min" aria-label="Início noturno">
             <span style="align-self:center;color:var(--muted)">até</span>
             <input type="time" data-time="night_end_min" aria-label="Fim noturno">
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="ntp_title">Sincronização de Tempo (NTP)</h2>
+      <div class="stats s3">
+        <div class="stat"><div class="k" data-i18n="ntp_status">Estado</div><div class="v" id="st-ntp">—</div></div>
+        <div class="stat"><div class="k" data-i18n="ntp_last">Último sync</div><div class="v" id="st-ntpl" style="font-size:12px">—</div></div>
+        <div class="stat"><div class="k" data-i18n="ntp_servers">Servidores ativos</div><div class="v" id="st-ntps" style="font-size:12px">—</div></div>
+      </div>
+      <div class="subhead" style="margin-top:12px">
+        <strong>Servidores NTP</strong>
+        <button type="button" class="secondary sm" id="ntpadd" data-i18n="ntp_add">+ Adicionar servidor NTP</button>
+      </div>
+      <div class="item-list" id="ntplist"></div>
+      <div class="item-form" id="ntpform" hidden>
+        <div class="grid">
+          <label class="field">Nome do serviço
+            <input type="text" id="ntpname" maxlength="40" placeholder="Ex.: Roteador local">
+          </label>
+          <label class="field">Servidor primário (hostname ou IPv4)
+            <input type="text" id="ntpprim" maxlength="63" spellcheck="false" placeholder="pool.ntp.org">
+          </label>
+          <label class="field full">Servidor secundário (opcional)
+            <input type="text" id="ntpsec" maxlength="63" spellcheck="false" placeholder="time.cloudflare.com">
+          </label>
+        </div>
+        <p class="note" id="ntpmsg"></p>
+        <div class="btn-row">
+          <button type="button" class="primary sm" id="ntpsave" data-i18n="save">Salvar</button>
+          <button type="button" class="primary sm" id="ntpsaveuse" data-i18n="save_use">Salvar e ativar</button>
+          <button type="button" class="secondary sm" id="ntpcancel" data-i18n="cancel">Cancelar</button>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="secondary sm" id="ntpsync" data-i18n="ntp_sync_now">Sincronizar agora</button>
+        <button type="button" class="secondary sm" id="ntpreset" data-i18n="ntp_reset">Restaurar padrão</button>
       </div>
     </div>
 
@@ -633,8 +714,62 @@
     </div>
 
     <div class="card">
-      <h2>Camadas &amp; Etiquetas</h2>
+      <h2 data-i18n="layers_title">Camadas &amp; Etiquetas</h2>
+      <div class="grid" style="margin-bottom:12px">
+        <label class="field">
+          <span class="field-head"><span data-i18n="hud_opacity">Opacidade HUD</span><b data-show="hud_opacity">—</b></span>
+          <input type="range" min="0" max="100" data-k="hud_opacity">
+        </label>
+        <label class="field"><span data-i18n="label_limit">Limite de etiquetas</span>
+          <select data-k="label_limit" data-num>
+            <option value="0" data-i18n="label_opt_all">Todas</option>
+            <option value="1" data-i18n="label_opt_sel">Apenas selecionada</option>
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="8">8</option>
+            <option value="16">16</option>
+            <option value="32">32</option>
+          </select>
+        </label>
+      </div>
       <div class="switches" id="toggles"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="cards_title">Cards de Aeronave (sem poluir)</h2>
+      <div class="grid">
+        <label class="field">
+          <span class="field-head"><span data-i18n="card_opacity">Opacidade do card</span><b data-show="card_opacity">—</b></span>
+          <input type="range" min="30" max="100" data-k="card_opacity">
+        </label>
+        <label class="field"><span data-i18n="card_seconds">Exibir por (s)</span>
+          <input type="number" min="5" max="30" data-k="card_seconds">
+        </label>
+        <label class="field"><span data-i18n="card_pause">Pausa entre cards (s)</span>
+          <input type="number" min="10" max="300" data-k="card_pause_s">
+        </label>
+      </div>
+      <p class="note" style="margin:10px 0 6px"><strong data-i18n="card_fields">Campos no card (máx. 6)</strong> — limitado a 6 itens em 2 linhas curtas para manter o radar legível.</p>
+      <div class="switches" id="cardfieldsbox"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="alerts_title">Alertas &amp; Watchlist</h2>
+      <div class="switches" id="alertmaskbox"></div>
+      <div class="grid" style="margin-top:12px">
+        <label class="field full"><span data-i18n="watchlist">Watchlist (indicativo / ICAO Hex separados por vírgula)</span>
+          <input type="text" data-k="watchlist" maxlength="159" spellcheck="false" placeholder="BAW123,4CA123">
+        </label>
+        <label class="field"><span data-i18n="alert_seconds">Duração do alerta (s)</span>
+          <input type="number" min="5" max="60" data-k="alert_seconds">
+        </label>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="secondary sm" data-post="/api/alert-preview?kind=emergency" data-i18n="preview_7700">Testar alerta 7700</button>
+        <button type="button" class="secondary sm" data-post="/api/alert-preview?kind=jumbo" data-i18n="preview_jumbo">Prévia Jumbo</button>
+        <button type="button" class="secondary sm" data-post="/api/alert-preview?kind=heli" data-i18n="preview_heli">Prévia Helicóptero</button>
+        <button type="button" class="secondary sm" data-post="/api/alert-preview?kind=watch" data-i18n="preview_watch">Prévia Watchlist</button>
+      </div>
     </div>
   </section>
 
@@ -650,34 +785,57 @@
         <span class="note" id="pagenow" style="margin:0 0 0 auto"></span>
       </div>
       <div class="grid-3" style="margin-bottom:14px">
-        <label class="field">Idioma das telas
+        <label class="field"><span data-i18n="screen_lang">Idioma das telas</span>
           <select data-k="lang">
             <option value="pt-BR">Português (BR)</option>
             <option value="en">English</option>
             <option value="es">Español</option>
           </select>
         </label>
-        <label class="field">Temperatura
+        <label class="field"><span data-i18n="temp_unit">Temperatura</span>
           <select data-k="temp_unit" data-num>
             <option value="0">Celsius (°C)</option>
             <option value="1">Fahrenheit (°F)</option>
           </select>
         </label>
-        <label class="field">Velocidade do vento
+        <label class="field"><span data-i18n="wind_unit">Velocidade do vento</span>
           <select data-k="wind_unit" data-num>
             <option value="0">km/h</option>
             <option value="1">mph</option>
             <option value="2">nós (kt)</option>
+            <option value="3">m/s</option>
+            <option value="4" data-i18n="wind_same">Mesmo que aeronave</option>
           </select>
         </label>
-        <label class="field">Distância
+        <label class="field"><span data-i18n="dist_unit">Distância</span>
           <select data-k="dist_unit" data-num>
             <option value="0">Quilômetros (km)</option>
             <option value="1">Milhas (mi)</option>
+            <option value="2">Milhas náuticas (nm)</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="precip_unit">Precipitação</span>
+          <select data-k="precip_unit" data-num>
+            <option value="0">Milímetros (mm)</option>
+            <option value="1">Polegadas (in)</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="alt_unit">Unidade de altitude</span>
+          <select data-k="alt_unit" data-num>
+            <option value="0">Pés (ft)</option>
+            <option value="1">Metros (m)</option>
+            <option value="2">Nível de voo (FL)</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="speed_unit">Velocidade das aeronaves</span>
+          <select data-k="speed_unit" data-num>
+            <option value="0">Nós (kt)</option>
+            <option value="1">km/h</option>
+            <option value="2">mph</option>
           </select>
         </label>
       </div>
-      <p class="note" style="margin:-6px 0 14px">Cada unidade pode ser combinada livremente na página de clima, no registro de sobrevoo e no alcance exibido no radar. Altitudes e velocidades das aeronaves continuam controladas pela chave <strong>Metros e km/h</strong> na aba <strong>Tela</strong>.</p>
+      <p class="note" style="margin:-6px 0 14px">Cada unidade pode ser combinada livremente nas telas de clima, radar, painel e registro. (No visor do aparelho, o idioma usa fontes ASCII: <code>pt-BR</code>, <code>en</code> ou <code>es</code>; a interface web suporta 19 idiomas.)</p>
       <div class="grid">
         <label class="field">Alternar página automaticamente (s, 0 = manual)
           <input type="number" min="0" max="3600" data-k="page_cycle_s">
@@ -705,24 +863,120 @@
     </div>
 
     <div class="card">
-      <h2>Mapa de Fundo</h2>
+      <h2 data-i18n="wx_provider_title">Provedor de Clima</h2>
+      <div class="subhead">
+        <strong>Fontes de Clima</strong>
+        <button type="button" class="secondary sm" id="wxadd" data-i18n="wx_add">+ Adicionar provedor de clima</button>
+      </div>
+      <p class="note" style="margin-top:0">A firmware oficial do Radar 360 usa <strong>Open-Meteo</strong> (gratuito, sem chave) e <strong>RainViewer</strong> para a camada de chuva. Você também pode adicionar <strong>OpenWeatherMap</strong> ou um proxy compatível com chave de API.</p>
+      <div class="item-list" id="wxlist"></div>
+      <div class="item-form" id="wxform" hidden>
+        <div class="grid">
+          <label class="field">Nome do provedor
+            <input type="text" id="wxname" maxlength="40" placeholder="Ex.: Open-Meteo Self-hosted">
+          </label>
+          <label class="field">Formato da resposta
+            <select id="wxfmt">
+              <option value="open-meteo">Open-Meteo (JSON padrão oficial)</option>
+              <option value="openweather">OpenWeatherMap (current weather)</option>
+            </select>
+          </label>
+          <label class="field full">URL (use <code>{lat}</code>, <code>{lon}</code> e opcional <code>{key}</code>)
+            <input type="text" id="wxurl" maxlength="380" spellcheck="false" placeholder="https://api.open-meteo.com/v1/forecast?...">
+          </label>
+          <label class="field">Autenticação / Token
+            <select id="wxauth">
+              <option value="none">Sem token</option>
+              <option value="query">Parâmetro na URL ({key})</option>
+              <option value="x-api-key">Header X-Api-Key</option>
+              <option value="bearer">Header Authorization: Bearer</option>
+            </select>
+          </label>
+          <label class="field">Token / Chave da API (opcional)
+            <input type="password" id="wxkey" maxlength="96" autocomplete="off" spellcheck="false" placeholder="enviado direto ao radar">
+          </label>
+        </div>
+        <p class="note" id="wxmsg"></p>
+        <div class="btn-row">
+          <button type="button" class="primary sm" id="wxsave" data-i18n="save">Salvar</button>
+          <button type="button" class="primary sm" id="wxsaveuse" data-i18n="save_use">Salvar e ativar</button>
+          <button type="button" class="danger sm" id="wxclearkey" hidden data-i18n="remove_token">Remover token</button>
+          <button type="button" class="secondary sm" id="wxcancel" data-i18n="cancel">Cancelar</button>
+        </div>
+      </div>
+
+      <hr class="divider">
       <div class="grid">
-        <label class="field">Estilo de cor
+        <div class="full">
+          <label class="sw">
+            <span data-i18n="wx_follow_home">Usar posição do radar para o clima</span>
+            <span class="sw-box"><input type="checkbox" data-k="wx_follow_home"><span class="sw-track"></span></span>
+          </label>
+        </div>
+        <label class="field" id="wxlatwrap">Latitude do clima
+          <input type="number" step="0.0001" data-k="wx_lat">
+        </label>
+        <label class="field" id="wxlonwrap">Longitude do clima
+          <input type="number" step="0.0001" data-k="wx_lon">
+        </label>
+        <div>
+          <label class="sw">
+            <span data-i18n="rain_layer">Camada de chuva (RainViewer)</span>
+            <span class="sw-box"><input type="checkbox" data-k="rain_layer"><span class="sw-track"></span></span>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-head"><span data-i18n="rain_opacity">Opacidade da chuva</span><b data-show="rain_opacity">—</b></span>
+          <input type="range" min="10" max="100" data-k="rain_opacity">
+        </label>
+      </div>
+
+      <hr class="divider">
+      <strong data-i18n="wx_fields_title">Itens da tela de clima</strong>
+      <div class="switches" id="wxmaskbox" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="map_title">Mapa de Fundo</h2>
+      <div class="grid">
+        <label class="field"><span data-i18n="map_style">Estilo de cor</span>
           <select data-k="map_style" data-num>
             <option value="0">Original da fonte</option>
             <option value="1">Escuro</option>
             <option value="2">Verde radar</option>
           </select>
         </label>
-        <label class="field">Detalhe dos blocos
+        <label class="field"><span data-i18n="map_schedule">Agendamento do mapa</span>
+          <select data-k="map_schedule" data-num>
+            <option value="0">Manual (usar estilo acima)</option>
+            <option value="1">Automático por horário local</option>
+            <option value="2">Automático (pôr / nascer do sol)</option>
+          </select>
+        </label>
+        <div class="field full" id="maptimes">
+          Horários claro / escuro
+          <div class="inline">
+            <input type="time" data-time="map_bright_min" aria-label="Mapa claro">
+            <span style="align-self:center;color:var(--muted)">claro · escuro</span>
+            <input type="time" data-time="map_dark_min" aria-label="Mapa escuro">
+          </div>
+        </div>
+        <label class="field"><span data-i18n="map_zoom">Zoom manual (0 = auto)</span>
+          <input type="number" min="0" max="17" data-k="map_zoom_manual">
+        </label>
+        <label class="field"><span data-i18n="map_detail">Detalhe dos blocos</span>
           <select data-k="map_detail" data-num>
             <option value="0">Normal</option>
             <option value="1">Mais nítido (textos menores, mais lento)</option>
           </select>
         </label>
-        <label class="field full">
-          <span class="field-head"><span>Brilho do mapa</span><b data-show="map_brightness">—</b></span>
+        <label class="field">
+          <span class="field-head"><span data-i18n="map_bright">Brilho do mapa</span><b data-show="map_brightness">—</b></span>
           <input type="range" min="0" max="100" data-k="map_brightness">
+        </label>
+        <label class="field">
+          <span class="field-head"><span data-i18n="map_credit_op">Opacidade dos créditos</span><b data-show="credit_opacity">—</b></span>
+          <input type="range" min="0" max="100" data-k="credit_opacity">
         </label>
       </div>
 
@@ -877,32 +1131,49 @@ Saúde provedores:   http://192.168.1.20:8095/v1/providers</pre>
     </div>
 
     <div class="card" id="device" hidden>
-      <h2>Firmware &amp; Atualização OTA</h2>
+      <h2 data-i18n="fw_title">Firmware &amp; Atualização OTA</h2>
       <div class="alert-box" id="keeprow" hidden>
         Este firmware está <strong>em modo teste</strong>: reiniciar ou desligar retorna ao slot anterior até você confirmar.
-        <div class="btn-row"><button type="button" class="primary" id="keep">Manter este firmware</button></div>
+        <div class="btn-row"><button type="button" class="primary" id="keep" data-i18n="ota_keep">Manter este firmware</button></div>
       </div>
       <div class="grid">
         <div class="stat"><div class="k">Versão</div><div class="v" id="fw">—</div></div>
         <div class="stat"><div class="k">Slots OTA</div><div class="v" id="parts" style="font-size:13px">—</div></div>
+        <label class="field full"><span data-i18n="hostname">Hostname mDNS</span>
+          <input type="text" data-k="hostname" maxlength="31" spellcheck="false" placeholder="radarmash">
+          <p class="note">Acessível como <code>http://&lt;hostname&gt;.local/</code> após reiniciar.</p>
+        </label>
         <div class="full">
           <label class="sw">
-            <span>Validar certificados TLS (recomendado)</span>
+            <span data-i18n="verify_certs">Validar certificados TLS (recomendado)</span>
             <span class="sw-box"><input type="checkbox" data-k="verify_certs"><span class="sw-track"></span></span>
           </label>
           <p class="note">Desligue apenas para servidores HTTPS locais com certificado autoassinado. Fontes <code>http://</code> na rede local funcionam diretamente sem alterar esta opção.</p>
         </div>
+        <div class="full">
+          <label class="sw">
+            <span data-i18n="ota_auto">Verificar atualizações automaticamente (desligado por padrão)</span>
+            <span class="sw-box"><input type="checkbox" data-k="ota_auto_check"><span class="sw-track"></span></span>
+          </label>
+          <div class="btn-row" style="margin-top:6px">
+            <button type="button" class="secondary sm" id="otacheck" data-i18n="ota_check_now">Verificar agora</button>
+            <span class="note" id="otastat" style="margin:0;align-self:center"></span>
+          </div>
+          <p class="note">Mesmo quando ativada, apenas <em>verifica</em> novas releases no GitHub — nunca baixa ou instala firmware automaticamente.</p>
+        </div>
         <label class="field full">Envio de firmware (<code>.bin</code> para <code>radar21en</code>)
           <div class="inline">
             <input type="file" id="fwfile" accept=".bin" style="border:1px dashed var(--line);padding:8px;border-radius:9px;background:#071210;color:var(--muted)">
-            <button type="button" class="primary" id="fwgo">Enviar OTA</button>
+            <button type="button" class="primary" id="fwgo" data-i18n="ota_upload">Enviar OTA</button>
           </div>
           <p class="note" id="fwmsg"></p>
         </label>
       </div>
       <div class="btn-row">
-        <button type="button" class="danger" data-post="/api/reboot" data-confirm="Reiniciar o radar agora?">Reiniciar radar</button>
-        <button type="button" class="secondary" data-post="/api/alert-test" data-confirm="Simular alerta TEST7700 por 3 minutos?">Testar alerta 7700</button>
+        <button type="button" class="secondary" data-post="/api/show-qr" data-i18n="show_qr">Exibir QR code na tela</button>
+        <button type="button" class="danger" data-post="/api/reboot" data-confirm="Reiniciar o radar agora?" data-i18n="reboot">Reiniciar radar</button>
+        <button type="button" class="danger" id="factoryreset" data-i18n="factory_reset">Restaurar fábrica</button>
+        <button type="button" class="secondary" data-post="/api/alert-test" data-confirm="Simular alerta TEST7700 por 3 minutos?" data-i18n="preview_7700">Testar alerta 7700</button>
       </div>
       <p class="note" id="bootnote"></p>
     </div>
@@ -994,17 +1265,72 @@ const DEFAULT_PROVIDERS = [
 ];
 const DEFAULT_MAPS = [
   {id: 'map-osm', name: 'OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '(c) OpenStreetMap', builtin: true},
+  {id: 'map-carto-light', name: 'CARTO Positron (Claro)', url: 'https://a.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png', credit: '(c) CARTO, OSM', builtin: true},
   {id: 'map-carto-dark', name: 'CARTO Dark Matter', url: 'https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png', credit: '(c) CARTO, OSM', builtin: true},
   {id: 'map-stadia', name: 'Stadia Maps (Alidade Dark)', url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}.png?api_key={key}', credit: '(c) Stadia Maps', builtin: true},
   {id: 'map-geoapify', name: 'Geoapify (Dark Matter)', url: 'https://maps.geoapify.com/v1/tile/dark-matter/{z}/{x}/{y}.png?apiKey={key}', credit: '(c) Geoapify, OSM', builtin: true},
   {id: 'map-maptiler', name: 'MapTiler (Basic 256)', url: 'https://api.maptiler.com/maps/basic-v2/256/{z}/{x}/{y}.png?key={key}', credit: '(c) MapTiler, OSM', builtin: true}
 ];
+const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,visibility,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=3';
+const DEFAULT_WX = [
+  {id: 'wx-om', name: 'Open-Meteo (padrão oficial, sem chave)', url: OPEN_METEO_URL, format: 'open-meteo', auth: 'none', builtin: true},
+  {id: 'wx-owm', name: 'OpenWeatherMap (requer API key)', url: 'https://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&units=metric&appid={key}', format: 'openweather', auth: 'query', builtin: true}
+];
+const DEFAULT_NTP = [
+  {id: 'ntp-pool', name: 'pool.ntp.org (padrão)', primary: 'pool.ntp.org', secondary: 'time.cloudflare.com', builtin: true},
+  {id: 'ntp-cf', name: 'Cloudflare', primary: 'time.cloudflare.com', secondary: 'pool.ntp.org', builtin: true},
+  {id: 'ntp-google', name: 'Google Public NTP', primary: 'time1.google.com', secondary: 'time2.google.com', builtin: true}
+];
+const CITIES = [
+  ['-16.68690,-49.26480','Goiânia'],['-23.55050,-46.63330','São Paulo'],['-22.90680,-43.17290','Rio de Janeiro'],
+  ['-15.79750,-47.89190','Brasília'],['-19.91670,-43.93450','Belo Horizonte'],['-25.42840,-49.27330','Curitiba'],
+  ['51.50740,-0.12780','London'],['48.85660,2.35220','Paris'],['52.52000,13.40500','Berlin'],
+  ['52.36760,4.90410','Amsterdam'],['40.41680,-3.70380','Madrid'],['41.90280,12.49640','Rome'],
+  ['50.11090,8.68210','Frankfurt'],['47.37690,8.54170','Zurich'],['48.20820,16.37380','Vienna'],
+  ['59.32930,18.06860','Stockholm'],['40.71280,-74.00600','New York'],['34.05220,-118.24370','Los Angeles'],
+  ['37.77490,-122.41940','San Francisco'],['41.87810,-87.62980','Chicago'],['47.60620,-122.33210','Seattle'],
+  ['38.90720,-77.03690','Washington, DC'],['42.36010,-71.05890','Boston'],['43.65320,-79.38320','Toronto'],
+  ['49.28270,-123.12070','Vancouver'],['19.43260,-99.13320','Mexico City'],['35.67620,139.65030','Tokyo'],
+  ['37.56650,126.97800','Seoul'],['1.35210,103.81980','Singapore'],['25.20480,55.27080','Dubai'],
+  ['19.07600,72.87770','Mumbai'],['22.31930,114.16940','Hong Kong'],['-33.86880,151.20930','Sydney']
+];
+const CARD_FIELD_DEFS = [['1','Callsign'],['2','Registro'],['3','Tipo'],['4','Altitude'],['5','Velocidade'],['6','Squawk'],['7','Proa'],['8','Distância'],['9','ICAO Hex']];
+const ALERT_MASK_DEFS = [[1,'Jumbo (A380/B747)'],[2,'Helicópteros'],[4,'Militares e raras'],[8,'Emergências (7700/7600/7500)'],[16,'Outras pesadas (widebody)'],[32,'Marcos de voo'],[64,'Todas as chegadas']];
+const WX_MASK_DEFS = [[1,'Ícone'],[2,'Temperatura'],[4,'Sensação'],[8,'Precipitação'],[16,'Umidade'],[32,'Nuvens'],[64,'Vento'],[128,'Rajadas'],[256,'Pressão'],[512,'Visibilidade'],[1024,'Nascer/pôr do sol'],[2048,'Previsão 3 dias']];
+const UI_LANGS = [['en','English'],['pt-BR','Português (Brasil)'],['es','Español'],['de','Deutsch'],['fr','Français'],['pl','Polski'],['ja','日本語'],['nl','Nederlands'],['ko','한국어'],['it','Italiano'],['hu','Magyar'],['he','עברית'],['cs','Čeština'],['sv','Svenska'],['uk','Українська'],['ar','العربية'],['th','ไทย'],['ru','Русский'],['tr','Türkçe']];
+let uiDict = {};
+function pickInitialLang() {
+  try { const s = localStorage.getItem('radarmash-ui-lang'); if (s && UI_LANGS.some(x => x[0] === s)) return s; } catch (e) {}
+  for (const tag of (navigator.languages || [navigator.language || 'pt-BR'])) {
+    const lo = String(tag).toLowerCase().replace('_', '-');
+    const exact = UI_LANGS.find(x => x[0].toLowerCase() === lo);
+    if (exact) return exact[0];
+    const base = lo.split('-')[0];
+    const hit = UI_LANGS.find(x => x[0].toLowerCase().split('-')[0] === base);
+    if (hit) return hit[0];
+  }
+  return 'pt-BR';
+}
+async function applyUiLang(code) {
+  try {
+    const r = await fetch('/api/i18n?lang=' + encodeURIComponent(code));
+    if (r.ok) uiDict = await r.json();
+  } catch (e) {}
+  document.documentElement.lang = code;
+  document.documentElement.dir = uiDict._rtl === '1' ? 'rtl' : 'ltr';
+  for (const el of $$('[data-i18n]')) {
+    const v = uiDict[el.dataset.i18n];
+    if (v) el.textContent = v;
+  }
+  try { localStorage.setItem('radarmash-ui-lang', code); } catch (e) {}
+}
 const NAMES = {
   sweep:'Linha de varredura', rings:'Anéis de alcance', labels:'Indicativos', altitude:'Altitude',
-  trails:'Trilhas', fade:'Esmaecer após a varredura', shapes:'Silhuetas de aeronaves', auto_cycle:'Alternar aeronaves',
-  tag:'Caixa da etiqueta', tag_route:'Etiqueta: rota', tag_type:'Etiqueta: modelo', type_names:'Modelo por extenso',
-  tag_level:'Etiqueta: nível de voo', tag_speed:'Etiqueta: velocidade', metric:'Metros e km/h (aeronaves)', card:'Cartão detalhado',
-  card_avoid_clock:'Card evita o relógio',
+  trails:'Trilhas', fade:'Esmaecer após a varredura', shapes:'Silhuetas de aeronaves', show_vectors:'Vetores de proa',
+  auto_cycle:'Alternar aeronaves', tag:'Caixa da etiqueta', tag_route:'Etiqueta: rota', tag_type:'Etiqueta: modelo',
+  type_names:'Modelo por extenso', tag_level:'Etiqueta: nível de voo', tag_speed:'Etiqueta: velocidade',
+  metric:'Metros e km/h (aeronaves)', card:'Cartão detalhado', compact_card:'Card compacto',
+  card_auto:'Exibir card automaticamente', card_avoid_clock:'Card evita o relógio',
   map:'Mapa de fundo', declutter:'Evitar rótulos sobrepostos', logos:'Logotipos das companhias', clock:'Relógio',
   alerts:'Alertas de emergência (7700)', visitors:'Aviso de aeronave incomum', visitor_heli:'Avisar helicópteros',
   auto_range:'Alcance segue a mais próxima', page_weather:'Página de clima', page_board:'Página painel do aeroporto', page_log:'Página de registro'
@@ -1013,7 +1339,7 @@ delete NAMES.clock;   // controlled in dedicated "Relógio na Tela" card above
 const PROTO_LABELS = {auto: 'AUTO', http: 'HTTP', sse: 'SSE'};
 const AUTH_LABELS = {'none':'', 'x-api-key':'X-Api-Key', 'bearer':'Bearer', 'api-auth':'api-auth', 'rapidapi':'RapidAPI', 'query':'URL {key}'};
 let cfg = {};
-let editingProvId = null, editingMapId = null;
+let editingProvId = null, editingMapId = null, editingWxId = null, editingNtpId = null;
 let clkPage = 0;
 const CLK_NAMES = ['Radar', 'Clima', 'Painel', 'Registro'];
 const CLK_MODES = ['', 'mode-weather', 'mode-board', 'mode-log'];
@@ -1320,6 +1646,104 @@ function submitMap(activate) {
   renderMaps();
 }
 
+// ---------- Weather Providers ----------
+function allWx() { return [...DEFAULT_WX, ...loadList('radarmash-wx')]; }
+function renderWx() {
+  const el = $('#wxlist'); if (!el) return;
+  el.textContent = '';
+  for (const p of allWx()) {
+    const active = cfg.weather_url === p.url;
+    const row = document.createElement('div'); row.className = 'item' + (active ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const title = document.createElement('div'); title.className = 'title';
+    const nm = document.createElement('strong'); nm.textContent = p.name; title.append(nm);
+    if (active) { const b = document.createElement('span'); b.className = 'badge sse'; b.textContent = 'Ativo'; title.append(b); }
+    const fmtB = document.createElement('span'); fmtB.className = 'badge'; fmtB.textContent = p.format || 'open-meteo'; title.append(fmtB);
+    if (active && cfg.weather_key_set) { const tk = document.createElement('span'); tk.className = 'badge key'; tk.textContent = 'Token salvo'; title.append(tk); }
+    const u = document.createElement('small'); u.textContent = p.url; meta.append(title, u);
+    const acts = document.createElement('div'); acts.className = 'acts';
+    if (!active) {
+      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = 'Ativar';
+      use.onclick = () => send({weather_url: p.url, weather_format: p.format || 'open-meteo', weather_auth: p.auth || 'none'});
+      acts.append(use);
+    }
+    const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'secondary sm'; ed.textContent = 'Editar';
+    ed.onclick = () => openWxForm(p); acts.append(ed);
+    if (!p.builtin) {
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = 'Excluir';
+      del.onclick = () => { if (!confirm(`Excluir "${p.name}"?`)) return; saveList('radarmash-wx', loadList('radarmash-wx').filter(x => x.id !== p.id)); renderWx(); };
+      acts.append(del);
+    }
+    row.append(meta, acts); el.append(row);
+  }
+}
+function openWxForm(p) {
+  editingWxId = p && !p.builtin ? p.id : null;
+  $('#wxname').value = p ? p.name : '';
+  $('#wxname').disabled = !!(p && p.builtin);
+  $('#wxfmt').value = p ? (p.format || 'open-meteo') : 'open-meteo';
+  $('#wxurl').value = p ? p.url : OPEN_METEO_URL;
+  $('#wxurl').disabled = !!(p && p.builtin);
+  $('#wxauth').value = p ? (p.auth || 'none') : 'none';
+  $('#wxkey').value = '';
+  $('#wxclearkey').hidden = !(p && cfg.weather_url === p.url && cfg.weather_key_set);
+  $('#wxmsg').textContent = '';
+  $('#wxform').hidden = false;
+}
+function submitWx(activate) {
+  const name = $('#wxname').value.trim(), fmt = $('#wxfmt').value, url = $('#wxurl').value.trim(), auth = $('#wxauth').value, token = $('#wxkey').value;
+  if (!name || !/^https?:\/\/\S+$/.test(url) || url.length > 380) { $('#wxmsg').textContent = 'Informe nome e URL http(s) válidos (máx. 380 caracteres).'; return; }
+  if (!validateSecret(token)) { $('#wxmsg').textContent = 'Token inválido.'; return; }
+  if (!$('#wxname').disabled) {
+    const arr = loadList('radarmash-wx');
+    if (editingWxId) { const i = arr.findIndex(x => x.id === editingWxId); if (i >= 0) arr[i] = {...arr[i], name, format: fmt, url, auth}; }
+    else arr.push({id: 'wx-' + Date.now(), name, format: fmt, url, auth, builtin: false});
+    saveList('radarmash-wx', arr);
+  }
+  const patch = {weather_url: url, weather_format: fmt, weather_auth: auth};
+  if (token) patch.weather_key = token;
+  if (activate || token) send(patch); else toast('Provedor de clima salvo');
+  $('#wxkey').value = ''; $('#wxform').hidden = true; editingWxId = null; renderWx();
+}
+
+// ---------- NTP Servers ----------
+function allNtp() { return [...DEFAULT_NTP, ...loadList('radarmash-ntp')]; }
+function renderNtp() {
+  const el = $('#ntplist'); if (!el) return;
+  el.textContent = '';
+  for (const p of allNtp()) {
+    const active = (cfg.ntp_primary || 'pool.ntp.org') === p.primary && (cfg.ntp_secondary || '') === (p.secondary || '');
+    const row = document.createElement('div'); row.className = 'item' + (active ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const title = document.createElement('div'); title.className = 'title';
+    const nm = document.createElement('strong'); nm.textContent = p.name; title.append(nm);
+    if (active) { const b = document.createElement('span'); b.className = 'badge sse'; b.textContent = 'Ativo'; title.append(b); }
+    const u = document.createElement('small'); u.textContent = [p.primary, p.secondary].filter(Boolean).join(' · '); meta.append(title, u);
+    const acts = document.createElement('div'); acts.className = 'acts';
+    if (!active) {
+      const use = document.createElement('button'); use.type = 'button'; use.className = 'primary sm'; use.textContent = 'Ativar';
+      use.onclick = () => send({ntp_primary: p.primary, ntp_secondary: p.secondary || ''});
+      acts.append(use);
+    }
+    if (!p.builtin) {
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger sm'; del.textContent = 'Excluir';
+      del.onclick = () => { if (!confirm(`Excluir "${p.name}"?`)) return; saveList('radarmash-ntp', loadList('radarmash-ntp').filter(x => x.id !== p.id)); renderNtp(); };
+      acts.append(del);
+    }
+    row.append(meta, acts); el.append(row);
+  }
+}
+function submitNtp(activate) {
+  const name = $('#ntpname').value.trim(), prim = $('#ntpprim').value.trim(), sec = $('#ntpsec').value.trim();
+  const hostRe = /^[A-Za-z0-9.-]+$/;
+  if (!name || !prim || !hostRe.test(prim) || (sec && !hostRe.test(sec))) { $('#ntpmsg').textContent = 'Informe nome e hostname/IPv4 válidos (sem http://, porta ou espaços).'; return; }
+  const arr = loadList('radarmash-ntp');
+  arr.push({id: 'ntp-' + Date.now(), name, primary: prim, secondary: sec, builtin: false});
+  saveList('radarmash-ntp', arr);
+  if (activate) send({ntp_primary: prim, ntp_secondary: sec}); else toast('Servidor NTP salvo');
+  $('#ntpform').hidden = true; renderNtp();
+}
+
 // ---------- Tabs ----------
 function openTab(id) {
   for (const x of $$('nav.tabs button')) x.classList.toggle('on', x.dataset.tab === id);
@@ -1442,6 +1866,8 @@ function fill() {
   describeFeedBadge(cfg.feed_url || '', cfg.feed_proto || 'auto');
   renderProviders();
   renderMaps();
+  renderWx();
+  renderNtp();
   loadClockInputs();
   if (cfg.range_km !== undefined) syncRangeUi(cfg.range_km);
 
@@ -1449,7 +1875,17 @@ function fill() {
   for (const el of $$('[data-secs]')) el.textContent = (cfg[el.dataset.secs] ?? 4) + ' s / volta';
   for (const b of $$('[data-glow]')) b.classList.toggle('on', Number(b.dataset.glow) === Number(cfg.sweep_glow));
   for (const el of $$('#toggles input')) el.checked = !!cfg[el.name];
+  const cf = String(cfg.card_fields || '1347');
+  for (const el of $$('#cardfieldsbox input')) el.checked = cf.includes(el.value);
+  const am = Number(cfg.alert_mask ?? 13);
+  for (const el of $$('#alertmaskbox input')) el.checked = !!(am & Number(el.value));
+  const wm = Number(cfg.wx_mask ?? 4095);
+  for (const el of $$('#wxmaskbox input')) el.checked = !!(wm & Number(el.value));
   $('#utcoffwrap').hidden = !!cfg.utc_auto;
+  $('#dstwrap').hidden = !!cfg.utc_auto;
+  $('#wxlatwrap').hidden = cfg.wx_follow_home !== false;
+  $('#wxlonwrap').hidden = cfg.wx_follow_home !== false;
+  $('#maptimes').hidden = Number(cfg.map_schedule) !== 1;
   for (const el of $$('[data-time]')) if (el !== document.activeElement && cfg[el.dataset.time] !== undefined) el.value = hm(cfg[el.dataset.time]);
   $('#nighttimes').hidden = cfg.night !== 2;
   $('#nightrow').hidden = !cfg.night;
@@ -1463,6 +1899,60 @@ function fill() {
 }
 
 function build() {
+  const uiSel = $('#uiLang');
+  if (uiSel && !uiSel.options.length) {
+    for (const [c, n] of UI_LANGS) uiSel.add(new Option(n, c));
+    uiSel.value = pickInitialLang();
+    uiSel.onchange = () => applyUiLang(uiSel.value);
+    applyUiLang(uiSel.value);
+  }
+  const cp = $('#citypreset');
+  if (cp && cp.options.length <= 1) {
+    for (const [ll, nm] of CITIES) cp.add(new Option(nm, ll));
+    cp.onchange = () => {
+      if (!cp.value) return;
+      const [la, lo] = cp.value.split(',').map(Number);
+      pickMove(la, lo, true);
+    };
+  }
+  for (const [code, lbl] of CARD_FIELD_DEFS) {
+    const l = document.createElement('label'); l.className = 'sw';
+    const txt = document.createElement('span'); txt.textContent = lbl;
+    const box = document.createElement('span'); box.className = 'sw-box';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = code;
+    c.onchange = () => {
+      const sel = $$('#cardfieldsbox input:checked').map(x => x.value);
+      if (sel.length === 0) { c.checked = true; return; }
+      if (sel.length > 6) { c.checked = false; toast('Máx. 6 campos no card'); return; }
+      send({card_fields: sel.join('')});
+    };
+    const tr = document.createElement('span'); tr.className = 'sw-track';
+    box.append(c, tr); l.append(txt, box); $('#cardfieldsbox').append(l);
+  }
+  for (const [bit, lbl] of ALERT_MASK_DEFS) {
+    const l = document.createElement('label'); l.className = 'sw';
+    const txt = document.createElement('span'); txt.textContent = lbl;
+    const box = document.createElement('span'); box.className = 'sw-box';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = String(bit);
+    c.onchange = () => {
+      const mask = $$('#alertmaskbox input:checked').reduce((a, x) => a | Number(x.value), 0);
+      send({alert_mask: mask});
+    };
+    const tr = document.createElement('span'); tr.className = 'sw-track';
+    box.append(c, tr); l.append(txt, box); $('#alertmaskbox').append(l);
+  }
+  for (const [bit, lbl] of WX_MASK_DEFS) {
+    const l = document.createElement('label'); l.className = 'sw';
+    const txt = document.createElement('span'); txt.textContent = lbl;
+    const box = document.createElement('span'); box.className = 'sw-box';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = String(bit);
+    c.onchange = () => {
+      const mask = $$('#wxmaskbox input:checked').reduce((a, x) => a | Number(x.value), 0);
+      send({wx_mask: mask});
+    };
+    const tr = document.createElement('span'); tr.className = 'sw-track';
+    box.append(c, tr); l.append(txt, box); $('#wxmaskbox').append(l);
+  }
   for (let m = -720; m <= 840; m += 30) {
     const a = Math.abs(m), o = document.createElement('option');
     o.value = m; o.textContent = 'UTC' + (m < 0 ? '−' : '+') + String(a / 60 | 0).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
@@ -1568,6 +2058,37 @@ function build() {
   $('#mapclearkey').onclick = () => {
     if (!confirm('Remover o token do mapa salvo no radar?')) return;
     send({map_key: ''}); $('#mapform').hidden = true;
+  };
+  // Weather provider form events
+  $('#wxadd').onclick = () => openWxForm(null);
+  $('#wxcancel').onclick = () => { $('#wxform').hidden = true; editingWxId = null; $('#wxkey').value = ''; };
+  $('#wxsave').onclick = () => submitWx(false);
+  $('#wxsaveuse').onclick = () => submitWx(true);
+  $('#wxclearkey').onclick = () => {
+    if (!confirm('Remover o token de clima salvo no radar?')) return;
+    send({weather_key: ''}); $('#wxform').hidden = true;
+  };
+  // NTP form events
+  $('#ntpadd').onclick = () => { $('#ntpname').value = ''; $('#ntpprim').value = ''; $('#ntpsec').value = ''; $('#ntpmsg').textContent = ''; $('#ntpform').hidden = false; };
+  $('#ntpcancel').onclick = () => { $('#ntpform').hidden = true; };
+  $('#ntpsave').onclick = () => submitNtp(false);
+  $('#ntpsaveuse').onclick = () => submitNtp(true);
+  $('#ntpsync').onclick = async () => { const r = await ask('/api/ntp/sync', {method:'POST'}); toast(r.ok ? 'Sincronização solicitada' : 'Aguarde 10s'); setTimeout(status, 1000); };
+  $('#ntpreset').onclick = () => send({ntp_primary: 'pool.ntp.org', ntp_secondary: 'time.cloudflare.com'});
+  $('#wakebtn').onclick = async () => { await ask('/api/wake', {method:'POST'}); toast('Tela acordada por 5 min'); status(); };
+  $('#otacheck').onclick = async () => {
+    $('#otastat').textContent = 'Verificando…';
+    try {
+      const r = await ask('/api/ota/check', {method:'POST'});
+      const j = await r.json();
+      $('#otastat').textContent = j.ok ? (j.update_available ? `Nova versão: ${j.latest}` : `Atualizado (${j.current})`) : `Falha: ${j.status || r.status}`;
+    } catch (e) { $('#otastat').textContent = 'Erro de rede'; }
+  };
+  $('#factoryreset').onclick = async () => {
+    if (!confirm('Restaurar configurações de fábrica? TODAS as configurações e redes Wi-Fi salvas serão apagadas.')) return;
+    if (!confirm('Confirmar reset completo? O radar reiniciará no modo hotspot de configuração.')) return;
+    await ask('/api/factory-reset', {method:'POST'});
+    toast('Reset iniciado');
   };
 
   for (const el of $$('[data-time]')) el.addEventListener('change', () => {
@@ -1717,6 +2238,10 @@ async function status() {
 
     if (s.device) {
       $('#device').hidden = false; $('#simnote').hidden = true;
+      $('#st-ntp').textContent = s.ntp_state || '—';
+      $('#st-ntpl').textContent = s.ntp_last_sync ? new Date(s.ntp_last_sync * 1000).toLocaleTimeString() : '—';
+      $('#st-ntps').textContent = [s.ntp_primary, s.ntp_secondary].filter(Boolean).join(' · ') || '—';
+      if (s.ota_latest) $('#otastat').textContent = s.ota_update_avail ? `Disponível: ${s.ota_latest}` : (s.ota_check_status || '');
       $('#hdrver').textContent = 'v' + s.version + (s.confirmed ? '' : ' • teste');
       $('#fw').textContent = s.version + (s.confirmed ? '' : ' (teste)');
       $('#parts').textContent = `${s.running} · ini ${s.boot} · res ${s.other}`;

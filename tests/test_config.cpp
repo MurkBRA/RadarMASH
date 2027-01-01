@@ -229,3 +229,56 @@ TEST(network_names_are_escaped_for_json) {
   CHECK(strlen(tiny) < sizeof tiny && strlen(tiny) % 2 == 0);    // never cut in the middle of an escape
   CHECK(jsonEscape("x", out, 0) == 0);
 }
+
+TEST(v060_config_defaults_and_roundtrip) {
+  Config c;
+  // Critical safety defaults: pool.ntp.org default, Open-Meteo default, auto-update OFF by default.
+  CHECK(strcmp(c.ntp_primary, "pool.ntp.org") == 0);
+  CHECK(strcmp(c.ntp_secondary, "time.cloudflare.com") == 0);
+  CHECK(strcmp(c.weather_format, "open-meteo") == 0);
+  CHECK(strstr(c.weather_url, "open-meteo.com") != nullptr);
+  CHECK(c.ota_auto_check == false);
+  CHECK(strcmp(c.hostname, "radarmash") == 0);
+  CHECK(strcmp(c.set.card_fields, "1347") == 0);
+
+  const char *j =
+      "{\"brightness\":0,\"time_12h\":true,\"dst_offset\":true,\"show_vectors\":true,"
+      "\"compact_card\":true,\"card_auto\":true,\"card_opacity\":60,\"card_seconds\":12,\"card_pause_s\":45,"
+      "\"card_fields\":\"12299984756\",\"wx_mask\":1023,\"alert_mask\":71,\"alert_seconds\":20,"
+      "\"start_page\":1,\"map_zoom_manual\":10,\"map_schedule\":2,\"map_bright_min\":420,\"map_dark_min\":1140,"
+      "\"credit_opacity\":40,\"hud_opacity\":80,\"label_limit\":5,"
+      "\"min_alt_ft\":2000,\"max_alt_ft\":35000,\"alt_geom\":true,"
+      "\"ntp_primary\":\"time1.google.com\",\"ntp_secondary\":\"time2.google.com\","
+      "\"hostname\":\"My_Radar-01!\",\"ota_auto_check\":false,"
+      "\"weather_format\":\"openweather\",\"weather_auth\":\"query\",\"weather_key\":\"secretwx123\","
+      "\"wx_follow_home\":false,\"wx_lat\":-16.6,\"wx_lon\":-49.2,\"rain_layer\":true,\"rain_opacity\":70,"
+      "\"wind_unit\":3,\"dist_unit\":2,\"precip_unit\":1,\"alt_unit\":2,\"speed_unit\":2,"
+      "\"watchlist\":\"baw123, 4ca123\"}";
+  CHECK(configFromJson(j, strlen(j), c));
+  CHECK(c.brightness == 0 && c.set.time_12h && c.dst_offset && c.set.show_vectors);
+  CHECK(c.set.compact_card && c.set.card_auto && c.set.card_opacity == 60 && c.set.card_seconds == 12 && c.set.card_pause_s == 45);
+  CHECK(strcmp(c.set.card_fields, "129847") == 0);   // deduplicated, capped at 6
+  CHECK(c.set.wx_mask == 1023 && c.set.alert_mask == 71 && c.set.alert_seconds == 20 && c.set.start_page == 1);
+  CHECK(c.set.map_zoom_manual == 10 && c.set.map_schedule == 2 && c.set.map_bright_min == 420 && c.set.map_dark_min == 1140);
+  CHECK(c.set.credit_opacity == 40 && c.set.hud_opacity == 80 && c.set.label_limit == 5);
+  CHECK(c.set.min_alt_ft == 2000 && c.set.max_alt_ft == 35000 && c.set.alt_geom);
+  CHECK(strcmp(c.ntp_primary, "time1.google.com") == 0 && strcmp(c.ntp_secondary, "time2.google.com") == 0);
+  CHECK(strcmp(c.hostname, "myradar-01") == 0);
+  CHECK(strcmp(c.weather_format, "openweather") == 0 && strcmp(c.weather_auth, "query") == 0 && strcmp(c.weather_key, "secretwx123") == 0);
+  CHECK(!c.wx_follow_home && c.rain_layer && c.rain_opacity == 70);
+  CHECK(c.set.wind_unit == WindUnit::Ms && c.set.dist_unit == DistUnit::Nm && c.set.precip_unit == PrecipUnit::In);
+  CHECK(c.set.alt_unit == AltUnit::Fl && c.set.speed_unit == SpeedUnit::Mph);
+  CHECK(strcmp(c.watchlist, "BAW123,4CA123") == 0);
+
+  // Reject bad NTP hosts containing schemes/ports/spaces.
+  const char *bad_ntp = "{\"ntp_primary\":\"https://evil.com:123\",\"ntp_secondary\":\"bad host\"}";
+  CHECK(configFromJson(bad_ntp, strlen(bad_ntp), c));
+  CHECK(strcmp(c.ntp_primary, "time1.google.com") == 0 && strcmp(c.ntp_secondary, "time2.google.com") == 0);
+
+  // Weather key must NEVER appear in web JSON, only weather_key_set:true.
+  char web_buf[CONFIG_JSON_MAX], save_buf[CONFIG_JSON_MAX];
+  CHECK(configToJson(c, web_buf, sizeof web_buf, false) > 0);
+  CHECK(strstr(web_buf, "secretwx123") == nullptr && strstr(web_buf, "\"weather_key_set\":true") != nullptr);
+  CHECK(configToJson(c, save_buf, sizeof save_buf, true) > 0);
+  CHECK(strstr(save_buf, "\"weather_key\":\"secretwx123\"") != nullptr);
+}

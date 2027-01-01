@@ -83,9 +83,9 @@ void Watch::tick(Radar &r, uint32_t now, bool enabled) {
   } else if (alerting()) {
     int km = (int)distanceKm(r.home_lat, r.home_lon, target.lat, target.lon);
     snprintf(r.alert, sizeof r.alert, "%.4s %.8s", target.squawk[0] ? target.squawk : "7700", target.callsign);
-    const bool mi = useMiles(r.set);
-    const int dist = mi ? distanceMiles(km) : (km > 99999 ? 99999 : km);
-    const char *unit = mi ? "mi" : "km";
+    const bool mi = useMiles(r.set), nm = useNm(r.set);
+    const int dist = mi ? distanceMiles(km) : nm ? distanceNm(km) : (km > 99999 ? 99999 : km);
+    const char *unit = mi ? "mi" : nm ? "nm" : "km";
     if (r.set.lang == Lang::PtBr) snprintf(r.alert2, sizeof r.alert2, "%d %s: toque p/ ver", dist, unit);
     else if (r.set.lang == Lang::Es) snprintf(r.alert2, sizeof r.alert2, "%d %s: pulsa para ver", dist, unit);
     else snprintf(r.alert2, sizeof r.alert2, "%d %s away: press to look", dist, unit);
