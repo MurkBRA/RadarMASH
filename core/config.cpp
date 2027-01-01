@@ -51,6 +51,9 @@ size_t configToJson(const Config &c, char *out, size_t n, bool for_saving) {
   o.add("\"range_km\":%d,\"live\":%s,\"refresh_s\":%d,\"include_ground\":%s,\"brightness\":%d,", (int)lroundf(c.range_km), c.live ? "true" : "false",
         (int)c.refresh_s, c.include_ground ? "true" : "false", (int)c.brightness);
   o.add("\"verify_certs\":%s,\"utc_auto\":%s,\"utc_offset_min\":%d,", c.verify_certs ? "true" : "false", c.utc_auto ? "true" : "false", (int)c.utc_offset_min);
+  o.add("\"clock_size\":%d,\"clock_x\":%d,\"clock_y\":%d,\"clock_style\":%d,\"clock_color\":\"#%06x\",\"clock_bg_color\":\"#%06x\",",
+        (int)c.set.clock_size, (int)c.set.clock_x, (int)c.set.clock_y, (int)c.set.clock_style,
+        (unsigned)(c.set.clock_color & 0xFFFFFFu), (unsigned)(c.set.clock_bg_color & 0xFFFFFFu));
   o.str("font", FONTS[c.set.font < FONT_COUNT ? c.set.font : 0].id);
   o.str("feed_url", c.feed_url);
   o.str("feed_proto", c.feed_proto);
@@ -117,6 +120,25 @@ static void getSecret(json::Span obj, const char *key, char *out, size_t n) {
   memcpy(out, buf, len + 1);
 }
 
+static void getColor24(json::Span obj, const char *key, uint32_t &out) {
+  json::Span v;
+  if (!json::member(obj, key, v)) return;
+  double d;
+  if (json::number(v, d) && isfinite(d) && d >= 0 && d <= 0xFFFFFF) { out = (uint32_t)d; return; }
+  char buf[16];
+  if (!json::string(v, buf, sizeof buf)) return;
+  const char *p = buf[0] == '#' ? buf + 1 : buf;
+  if (strlen(p) != 6) return;
+  uint32_t val = 0;
+  for (int i = 0; i < 6; i++) {
+    char ch = p[i];
+    int nib = (ch >= '0' && ch <= '9') ? ch - '0' : (ch >= 'a' && ch <= 'f') ? ch - 'a' + 10 : (ch >= 'A' && ch <= 'F') ? ch - 'A' + 10 : -1;
+    if (nib < 0) return;
+    val = (val << 4) | (uint32_t)nib;
+  }
+  out = val;
+}
+
 bool configFromJson(const char *text, size_t len, Config &c) {
   json::Span root = json::parse(text, len), v;
   if (!json::isObject(root)) return false;
@@ -149,6 +171,12 @@ bool configFromJson(const char *text, size_t len, Config &c) {
   getBool(root, "verify_certs", c.verify_certs);
   getBool(root, "utc_auto", c.utc_auto);
   if (getNum(root, "utc_offset_min", -720, 840, d)) c.utc_offset_min = (int16_t)d;
+  if (getNum(root, "clock_size", 1, 3, d)) c.set.clock_size = (uint8_t)d;
+  if (getNum(root, "clock_x", 0, 359, d)) c.set.clock_x = (int16_t)d;
+  if (getNum(root, "clock_y", 0, 359, d)) c.set.clock_y = (int16_t)d;
+  if (getNum(root, "clock_style", 0, 2, d)) c.set.clock_style = (uint8_t)d;
+  getColor24(root, "clock_color", c.set.clock_color);
+  getColor24(root, "clock_bg_color", c.set.clock_bg_color);
   if (getNum(root, "brightness", 1, 100, d)) c.brightness = (uint8_t)d;   // never fully dark: a black screen looks broken
   if (json::member(root, "font", v)) {
     char id[16];

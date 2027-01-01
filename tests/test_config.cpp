@@ -106,6 +106,12 @@ TEST(config_only_accepts_real_web_addresses) {
   CHECK(strstr(web, "abc-123_XYZ") == nullptr && strstr(web, "tok.999") == nullptr);
   CHECK(strstr(web, "\"feed_key_set\":true") != nullptr && strstr(web, "\"map_key_set\":true") != nullptr);
   CHECK(strstr(disk, "\"feed_key\":\"abc-123_XYZ\"") != nullptr && strstr(disk, "\"map_key\":\"tok.999\"") != nullptr);
+  CHECK(load(c, "{\"clock_size\":3,\"clock_x\":90,\"clock_y\":24,\"clock_style\":2,\"clock_color\":\"#ffaa00\",\"clock_bg_color\":\"#112233\"}"));
+  CHECK(c.set.clock_size == 3 && c.set.clock_x == 90 && c.set.clock_y == 24 && c.set.clock_style == 2);
+  CHECK(c.set.clock_color == 0xFFAA00u && c.set.clock_bg_color == 0x112233u);
+  CHECK(load(c, "{\"clock_size\":99,\"clock_x\":999,\"clock_y\":-5,\"clock_style\":7,\"clock_color\":\"nothex\"}"));
+  CHECK(c.set.clock_size == 3 && c.set.clock_x == 359 && c.set.clock_y == 0 && c.set.clock_style == 2 && c.set.clock_color == 0xFFAA00u);
+  CHECK(dump(c).find("\"clock_color\":\"#ffaa00\"") != std::string::npos);
   CHECK(load(c, "{\"feed_key\":\"\",\"map_key\":\"\"}") && c.feed_key[0] == 0 && c.map_key[0] == 0);
   // Independent units survive round-trip and override legacy preset cleanly.
   Config u;

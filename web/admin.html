@@ -285,8 +285,38 @@
   }
   .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* Interactive clock placement preview */
+  .clk-wrap { display: grid; grid-template-columns: 186px 1fr; gap: 16px; align-items: start; }
+  .clk-preview {
+    position: relative; width: 180px; height: 180px; border-radius: 50%;
+    border: 2px solid #00783c; background: radial-gradient(circle, #0a1f16 0%, #030b08 100%);
+    overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; margin: 0 auto;
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, .7);
+  }
+  .clk-preview::before {
+    content: ""; position: absolute; inset: 25%; border-radius: 50%;
+    border: 1px dashed rgba(0, 150, 80, .35); pointer-events: none;
+  }
+  .clk-preview::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(rgba(0, 150, 80, .25), rgba(0, 150, 80, .25)) center/1px 100% no-repeat,
+                linear-gradient(rgba(0, 150, 80, .25), rgba(0, 150, 80, .25)) center/100% 1px no-repeat;
+  }
+  .clk-sample {
+    position: absolute; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 700; line-height: 1.05; white-space: nowrap; transform: translateX(-50%);
+    pointer-events: none; z-index: 2; padding: 1px 3px; border-radius: 3px;
+  }
+  .color-mix { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .color-mix input[type=color] {
+    width: 44px; height: 38px; padding: 2px; border-radius: 8px;
+    border: 1px solid #294641; background: #071210; cursor: pointer; flex: 0 0 44px;
+  }
+  .color-mix input[type=color]:disabled { opacity: .35; cursor: not-allowed; }
+  .color-mix code { font-size: 12px; }
+
   @media (max-width: 600px) {
-    .grid, .grid-3, .switches { grid-template-columns: 1fr; }
+    .grid, .grid-3, .switches, .clk-wrap { grid-template-columns: 1fr; }
     .stats.s3, .stats.s4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .full { grid-column: auto; }
     .hstatus { margin-left: 0; width: 100%; text-align: left; }
@@ -517,6 +547,66 @@
     </div>
 
     <div class="card">
+      <h2>Relógio na Tela</h2>
+      <div class="clk-wrap">
+        <div>
+          <div class="clk-preview" id="clkprev" title="Clique ou arraste para posicionar o relógio">
+            <span class="clk-sample" id="clksample">14:35</span>
+          </div>
+          <p class="note" style="text-align:center;margin-top:6px">Clique ou arraste no visor (360×360).</p>
+        </div>
+        <div class="grid">
+          <div class="full">
+            <label class="sw">
+              <span>Exibir relógio</span>
+              <span class="sw-box"><input type="checkbox" data-k="clock"><span class="sw-track"></span></span>
+            </label>
+          </div>
+          <label class="field">Tamanho
+            <select data-k="clock_size" data-num id="clksize">
+              <option value="1">Pequeno</option>
+              <option value="2">Normal (padrão)</option>
+              <option value="3">Grande</option>
+            </select>
+          </label>
+          <label class="field">Estilo
+            <select data-k="clock_style" data-num id="clkstyle">
+              <option value="0">Com fundo</option>
+              <option value="1">Sem fundo (transparente)</option>
+              <option value="2">Apenas contorno no texto</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-head"><span>Posição X (0–359)</span><b id="clkxlbl">180</b></span>
+            <input type="range" min="0" max="359" id="clkx" data-k="clock_x">
+          </label>
+          <label class="field">
+            <span class="field-head"><span>Posição Y (0–359)</span><b id="clkylbl">312</b></span>
+            <input type="range" min="0" max="359" id="clky" data-k="clock_y">
+          </label>
+          <label class="field">Cor do texto
+            <div class="color-mix">
+              <input type="color" id="clkfg" data-k="clock_color" value="#8cffbe">
+              <code id="clkfghex">#8cffbe</code>
+            </div>
+          </label>
+          <label class="field">Cor do fundo / contorno
+            <div class="color-mix">
+              <input type="color" id="clkbg" data-k="clock_bg_color" value="#000e08">
+              <code id="clkbghex">#000e08</code>
+            </div>
+          </label>
+          <div class="full btn-row" style="margin-top:2px">
+            <button type="button" class="secondary sm" data-clkpos="180,26">Topo</button>
+            <button type="button" class="secondary sm" data-clkpos="180,168">Centro</button>
+            <button type="button" class="secondary sm" data-clkpos="180,312">Baixo (padrão)</button>
+            <button type="button" class="secondary sm" id="clkreset">Restaurar padrão</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Camadas &amp; Etiquetas</h2>
       <div class="switches" id="toggles"></div>
     </div>
@@ -570,8 +660,13 @@
           <p class="note">Aeronaves militares sempre geram aviso. Helicópteros dependem da chave correspondente na aba <strong>Tela</strong>.</p>
         </label>
         <label class="field full">URL dos logotipos de companhias aéreas
-          <input type="text" data-k="logo_url" maxlength="127" spellcheck="false" placeholder="vazio = desativado">
-          <p class="note">Use <code>{icao}</code> para o código de 3 letras (ex.: <code>https://exemplo.org/logos/{icao}.png</code>). Deixe vazio para desativar.</p>
+          <input type="text" data-k="logo_url" id="logourl" maxlength="127" spellcheck="false" placeholder="vazio = desativado">
+          <div class="presets">
+            <button type="button" id="logoproxy">Usar proxy local (LAN)</button>
+            <button type="button" id="logogithub">Usar GitHub (sexym0nk3y)</button>
+            <button type="button" id="logooff">Desativar</button>
+          </div>
+          <p class="note">Use <code>{icao}</code> para o código de 3 letras (ex.: <code>http://192.168.1.20:8095/logos/{icao}.png</code>). O proxy local faz cache sob demanda sem pesar a memória do radar.</p>
         </label>
       </div>
     </div>
@@ -651,6 +746,10 @@
             <option value="alert">alert (look | home | test)</option>
             <option value="select">select (indicativo)</option>
             <option value="refresh_s">refresh_s (1–300)</option>
+            <option value="clock_size">clock_size (1–3)</option>
+            <option value="clock_x">clock_x (0–359)</option>
+            <option value="clock_y">clock_y (0–359)</option>
+            <option value="clock_style">clock_style (0=fundo | 1=sem | 2=contorno)</option>
             <option value="sweep">sweep (on | off | toggle)</option>
             <option value="map">map (on | off | toggle)</option>
             <option value="labels">labels (on | off | toggle)</option>
@@ -874,6 +973,7 @@ const NAMES = {
   alerts:'Alertas de emergência (7700)', visitors:'Aviso de aeronave incomum', visitor_heli:'Avisar helicópteros',
   auto_range:'Alcance segue a mais próxima', page_weather:'Página de clima', page_board:'Página painel do aeroporto', page_log:'Página de registro'
 };
+delete NAMES.clock;   // controlled in dedicated "Relógio na Tela" card above
 const PROTO_LABELS = {auto: 'AUTO', http: 'HTTP', sse: 'SSE'};
 const AUTH_LABELS = {'none':'', 'x-api-key':'X-Api-Key', 'bearer':'Bearer', 'api-auth':'api-auth', 'rapidapi':'RapidAPI', 'query':'URL {key}'};
 let cfg = {};
@@ -1215,6 +1315,36 @@ async function send(change) {
   } catch (e) { $('#hdrsummary').textContent = 'Sem comunicação'; $('#dot').className = 'dot err'; }
 }
 
+function renderClockPreview() {
+  const sz = Math.max(1, Math.min(3, Number($('#clksize').value) || 2));
+  const st = Number($('#clkstyle').value) || 0;
+  const cx = Math.max(0, Math.min(359, Math.round(Number($('#clkx').value) || 180)));
+  const cy = Math.max(0, Math.min(359, Math.round(Number($('#clky').value) || 312)));
+  const fg = $('#clkfg').value || '#8cffbe';
+  const bg = $('#clkbg').value || '#000e08';
+  $('#clkxlbl').textContent = cx;
+  $('#clkylbl').textContent = cy;
+  $('#clkfghex').textContent = fg;
+  $('#clkbghex').textContent = bg;
+  $('#clkbg').disabled = st === 1;
+  const el = $('#clksample');
+  el.hidden = cfg.clock === false;
+  el.style.left = (cx / 2) + 'px';
+  el.style.top = (cy / 2) + 'px';
+  el.style.fontSize = (sz === 1 ? 6 : sz === 2 ? 9.5 : 13) + 'px';
+  el.style.color = fg;
+  if (st === 0) {
+    el.style.background = bg + 'cc';
+    el.style.textShadow = 'none';
+  } else if (st === 2) {
+    el.style.background = 'transparent';
+    el.style.textShadow = `-1px -1px 0 ${bg}, 0 -1px 0 ${bg}, 1px -1px 0 ${bg}, -1px 0 0 ${bg}, 1px 0 0 ${bg}, -1px 1px 0 ${bg}, 0 1px 0 ${bg}, 1px 1px 0 ${bg}`;
+  } else {
+    el.style.background = 'transparent';
+    el.style.textShadow = 'none';
+  }
+}
+
 function fill() {
   for (const el of $$('[data-k]')) {
     const v = cfg[el.dataset.k];
@@ -1224,6 +1354,7 @@ function fill() {
   describeFeedBadge(cfg.feed_url || '', cfg.feed_proto || 'auto');
   renderProviders();
   renderMaps();
+  renderClockPreview();
   if (cfg.range_km !== undefined) syncRangeUi(cfg.range_km);
 
   for (const el of $$('[data-show]')) el.textContent = (cfg[el.dataset.show] ?? 0) + '%';
@@ -1292,6 +1423,38 @@ function build() {
     send({range_km: v});
   };
   for (const b of $$('[data-glow]')) b.onclick = () => send({sweep_glow: Number(b.dataset.glow)});
+
+  // Clock live preview & drag positioning
+  for (const id of ['#clksize', '#clkstyle', '#clkx', '#clky', '#clkfg', '#clkbg']) {
+    $(id).addEventListener('input', renderClockPreview);
+  }
+  for (const b of $$('[data-clkpos]')) b.onclick = () => {
+    const [x, y] = b.dataset.clkpos.split(',').map(Number);
+    $('#clkx').value = String(x); $('#clky').value = String(y);
+    renderClockPreview(); send({clock_x: x, clock_y: y});
+  };
+  $('#clkreset').onclick = () => send({clock: true, clock_size: 2, clock_x: 180, clock_y: 312, clock_style: 0, clock_color: '#8cffbe', clock_bg_color: '#000e08'});
+  {
+    const prev = $('#clkprev');
+    let drag = false;
+    const setFromEvent = (e, commit) => {
+      const rc = prev.getBoundingClientRect();
+      const x = Math.max(0, Math.min(359, Math.round((e.clientX - rc.left) / rc.width * 360)));
+      const y = Math.max(0, Math.min(359, Math.round((e.clientY - rc.top) / rc.height * 360 - 8)));
+      $('#clkx').value = String(x); $('#clky').value = String(y);
+      renderClockPreview();
+      if (commit) send({clock_x: x, clock_y: y});
+    };
+    prev.addEventListener('pointerdown', e => { drag = true; prev.setPointerCapture(e.pointerId); setFromEvent(e, false); });
+    prev.addEventListener('pointermove', e => { if (drag) setFromEvent(e, false); });
+    prev.addEventListener('pointerup', e => { if (drag) { drag = false; setFromEvent(e, true); } });
+    prev.addEventListener('pointercancel', () => { drag = false; });
+  }
+
+  // Logo quick presets
+  $('#logoproxy').onclick = () => { $('#logourl').value = 'http://192.168.1.20:8095/logos/{icao}.png'; send({logo_url: $('#logourl').value, logos: true}); };
+  $('#logogithub').onclick = () => { $('#logourl').value = 'https://raw.githubusercontent.com/sexym0nk3y/airline-logos/main/logos/{icao}.png'; send({logo_url: $('#logourl').value, logos: true}); };
+  $('#logooff').onclick = () => { $('#logourl').value = ''; send({logo_url: ''}); };
 
   // Provider form events
   $('#provadd').onclick = () => openProvForm(null);

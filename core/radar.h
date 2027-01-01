@@ -88,7 +88,13 @@ struct Settings {
   bool declutter = true;      // move labels so they do not sit on each other, on aircraft or on the tag box
   bool logos = true;          // airline logo in the tag box, when a logo source has been set
   bool map = true;            // map underlay, when one has been loaded
-  bool clock = true;          // the time of day at the bottom of the scope, once the time is known
+  bool clock = true;          // the time of day on the scope, once the time is known
+  uint8_t clock_size = 2;     // 1 small, 2 normal, 3 large
+  int16_t clock_x = 180;      // horizontal centre pixel (0..359)
+  int16_t clock_y = 312;      // top pixel y (0..359)
+  uint8_t clock_style = 0;    // 0 backing box, 1 transparent, 2 text outline
+  uint32_t clock_color = 0x8CFFBE;     // RGB24 text colour (matches COL_SWEEP)
+  uint32_t clock_bg_color = 0x000E08;  // RGB24 backing or outline colour (matches COL_CARD)
   bool alerts = true;         // watch the whole world for an aircraft in distress (squawking 7700) and offer to go and look
   bool visitors = true;       // a notice when a military aircraft, or a type on the user's list, comes into view
   bool visitor_heli = false;  // ... and for helicopters too

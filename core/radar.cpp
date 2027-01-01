@@ -562,8 +562,17 @@ static void tagText(const Settings &set, const Aircraft &a, char *route, size_t 
 }
 
 struct Box { int x0, y0, x1, y1; };                                  // x1 and y1 are one past the last pixel
-// Where the clock and the alert notice sit: both centred, the clock low and the notice high.
-static const int CLOCK_Y = 312, CLOCK_X0 = 146, ALERT_Y = 30, ALERT_X0 = 82, ALERT_H = 38;
+// Where the alert notice sits (centred, high). The clock position and style come from Settings.
+static const int ALERT_Y = 30, ALERT_X0 = 82, ALERT_H = 38;
+static inline Color rgb24(uint32_t c) { return rgb((int)((c >> 16) & 0xFF), (int)((c >> 8) & 0xFF), (int)(c & 0xFF)); }
+static inline int clockSizeOf(const Settings &s) { return s.clock_size < 1 ? 1 : s.clock_size > 3 ? 3 : (int)s.clock_size; }
+static inline int clampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static Box clockBox(const Settings &s, bool utc) {
+  const int sz = clockSizeOf(s), cx = clampInt(s.clock_x, 0, SCREEN_W - 1), cy = clampInt(s.clock_y, 0, SCREEN_H - 1);
+  const int w = Canvas::textWidth(utc ? "00:00Z" : "00:00", sz), h = lineHeight(sz);
+  const int pad = s.clock_style == 0 ? 4 : s.clock_style == 2 ? 1 : 0;
+  return Box{cx - w / 2 - pad, cy, cx + (w + 1) / 2 + pad, cy + h + (s.clock_style == 0 ? 4 : s.clock_style == 2 ? 2 : 0)};
+}
 static inline int overlap(const Box &a, const Box &b) {
   int w = (a.x1 < b.x1 ? a.x1 : b.x1) - (a.x0 > b.x0 ? a.x0 : b.x0), h = (a.y1 < b.y1 ? a.y1 : b.y1) - (a.y0 > b.y0 ? a.y0 : b.y0);
   return w > 0 && h > 0 ? w * h : 0;
@@ -584,6 +593,10 @@ void Radar::layoutLabels() const {
   mixin((set.labels ? 1u : 0) | (set.altitude ? 2u : 0) | (set.tag ? 4u : 0) | (set.tag_route ? 8u : 0) | (set.tag_type ? 16u : 0) |
         (set.tag_level ? 32u : 0) | (set.tag_speed ? 64u : 0) | (set.declutter ? 128u : 0) | (set.logos ? 256u : 0) | (set.card ? 512u : 0) |
         (set.clock && clock_min >= 0 ? 1024u : 0) | (alert[0] ? 2048u : 0) | (set.type_names ? 4096u : 0) | (set.metric ? 8192u : 0));
+  if (set.clock && clock_min >= 0) {
+    mixin(((uint32_t)set.clock_size) ^ ((uint32_t)set.clock_style << 4) ^ ((uint32_t)(uint16_t)set.clock_x << 8) ^ ((uint32_t)(uint16_t)set.clock_y << 20));
+    mixin(set.clock_color); mixin(set.clock_bg_color);
+  }
   // the highlighted aircraft's logo may arrive at any moment; when it does the box grows to hold it
   const Logo *logo = set.logos && logos && (set.tag || set.card) && selected >= 0 && selected < count && ac[selected].airline_icao[0] ? logos->logo(ac[selected].airline_icao) : nullptr;
   mixin((uint32_t)(uintptr_t)logo);
@@ -601,7 +614,7 @@ void Radar::layoutLabels() const {
     if (seen[i]) taken[n_taken++] = Box{(int)sx[i] - 12, (int)sy[i] - 12, (int)sx[i] + 13, (int)sy[i] + 13};
   }
   const int n_icons = n_taken;                                       // what follows is furniture, not aircraft
-  if (set.clock && clock_min >= 0) taken[n_taken++] = Box{CLOCK_X0, CLOCK_Y, SCREEN_W - CLOCK_X0, CLOCK_Y + lineHeight(2) + 4};
+  if (set.clock && clock_min >= 0) taken[n_taken++] = clockBox(set, clock_utc);
   if (alert[0]) taken[n_taken++] = Box{ALERT_X0, ALERT_Y, SCREEN_W - ALERT_X0, ALERT_Y + ALERT_H};
 
   tag_w_ = 0;
@@ -804,11 +817,23 @@ static void drawCard(Canvas &c, const Settings &set, const Aircraft &a, bool at_
 
 static void drawClock(Canvas &c, const Radar &r) {
   if (!r.set.clock || r.clock_min < 0) return;
+  setFont(r.set.font);
   char hm[32];                                                       // room for any int, however odd the clock
   snprintf(hm, sizeof hm, "%02d:%02d%s", r.clock_min / 60 % 24, r.clock_min % 60, r.clock_utc ? "Z" : "");
-  const int w = Canvas::textWidth(hm, 2);
-  c.blendRect(180 - w / 2 - 4, CLOCK_Y, w + 8, lineHeight(2) + 4, COL_CARD, 200);   // a backing, so the axis does not run through the digits
-  c.textCentred(180, CLOCK_Y + 2, hm, 2, COL_SWEEP);
+  const int sz = clockSizeOf(r.set);
+  const int cx = clampInt(r.set.clock_x, 0, SCREEN_W - 1), cy = clampInt(r.set.clock_y, 0, SCREEN_H - 1);
+  const int w = Canvas::textWidth(hm, sz), h = lineHeight(sz);
+  const Color fg = rgb24(r.set.clock_color), bg = rgb24(r.set.clock_bg_color);
+  if (r.set.clock_style == 0) {
+    c.blendRect(cx - w / 2 - 4, cy, w + 8, h + 4, bg, 200);
+    c.textCentred(cx, cy + 2, hm, sz, fg);
+  } else if (r.set.clock_style == 2) {
+    static const int8_t OFF[8][2] = {{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1}};
+    for (int i = 0; i < 8; i++) c.textCentred(cx + OFF[i][0], cy + 2 + OFF[i][1], hm, sz, bg);
+    c.textCentred(cx, cy + 2, hm, sz, fg);
+  } else {
+    c.textCentred(cx, cy + 2, hm, sz, fg);
+  }
 }
 
 // The notice at the top, on top of everything: an emergency flashes red, a visitor is steady amber.
