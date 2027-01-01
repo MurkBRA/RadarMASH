@@ -144,16 +144,17 @@ HOT void Canvas::line(float xa, float ya, float xb, float yb, Color c, int alpha
   if (xa > xb) { float t = xa; xa = xb; xb = t; t = ya; ya = yb; yb = t; }
   float dx = xb - xa, grad = dx < 1e-6f ? 0 : (yb - ya) / dx;
   // only the part of the major axis that can be on screen (both axes are 360 long)
-  int xs = clampInt(xa >= -0.5f ? (int)(xa + 0.5f) : floorf(xa + 0.5f), -1, SCREEN_W);
-  int xe = clampInt(xb >= -0.5f ? (int)(xb + 0.5f) : floorf(xb + 0.5f), -1, SCREEN_W);
+  int xs = clampInt(floorf(xa + 0.5f), -1, SCREEN_W);
+  int xe = clampInt(floorf(xb + 0.5f), -1, SCREEN_W);
   const int top = y0, end = y0 + rows;
-  if (steep) { if (xs < top) xs = top; if (xe >= end) xe = end - 1; }
+  if (steep && xe >= end) xe = end - 1;
   if (xs > xe) return;
   float y = ya + grad * (xs - xa);
   // the same pixels as blend() would give, written straight into this strip's rows
   auto put = [c](uint16_t *p, int a) { if (a > 0) *p = a >= 255 ? c : mix(*p, c, a); };
   const bool full_alpha = (alpha >= 255);
   for (int x = xs; x <= xe; x++, y += grad) {
+    if (steep && x < top) continue;
     if (!(y > -2.0f && y < SCREEN_W + 1.0f)) continue;
     int yi = y >= 0.0f ? (int)y : (int)floorf(y);
     if (!steep && (yi + 1 < top || yi >= end)) continue;
