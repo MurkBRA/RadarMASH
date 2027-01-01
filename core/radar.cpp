@@ -38,6 +38,10 @@ static inline float fastAtan2(float y, float x) {
   return y < 0 ? -r : r;
 }
 
+const char *langCode(Lang l) {
+  return l == Lang::En ? "en" : l == Lang::Es ? "es" : "pt-BR";
+}
+
 const Toggle TOGGLES[] = {
   {"sweep", "Sweep", &Settings::sweep}, {"rings", "Range rings", &Settings::rings}, {"labels", "Callsigns", &Settings::labels},
   {"altitude", "Altitude", &Settings::altitude}, {"trails", "Trails", &Settings::trails}, {"fade", "Fade after sweep", &Settings::fade},
@@ -45,8 +49,9 @@ const Toggle TOGGLES[] = {
   {"tag", "Tag box", &Settings::tag}, {"tag_route", "Tag: route", &Settings::tag_route}, {"tag_type", "Tag: type", &Settings::tag_type}, {"type_names", "Type in words", &Settings::type_names},
   {"tag_level", "Tag: level", &Settings::tag_level}, {"tag_speed", "Tag: speed", &Settings::tag_speed},
   {"metric", "Metres and km/h", &Settings::metric},
-  {"card", "Large card", &Settings::card}, {"map", "Map", &Settings::map}, {"declutter", "Avoid overlapping labels", &Settings::declutter},
-  {"logos", "Airline logos", &Settings::logos}, {"clock", "Clock", &Settings::clock}, {"alerts", "Emergency alerts", &Settings::alerts},
+  {"card", "Large card", &Settings::card}, {"card_avoid_clock", "Card avoids clock", &Settings::card_avoid_clock},
+  {"map", "Map", &Settings::map}, {"declutter", "Avoid overlapping labels", &Settings::declutter},
+  {"logos", "Airline logos", &Settings::logos}, {"alerts", "Emergency alerts", &Settings::alerts},
   {"visitors", "Unusual visitor notice", &Settings::visitors}, {"visitor_heli", "Notice helicopters too", &Settings::visitor_heli},
   {"auto_range", "Range follows nearest", &Settings::auto_range}, {"page_weather", "Weather page", &Settings::page_weather},
   {"page_board", "Airport board page", &Settings::page_board}, {"page_log", "Overhead log page", &Settings::page_log},
@@ -567,13 +572,13 @@ struct Box { int x0, y0, x1, y1; };                                  // x1 and y
 // Where the alert notice sits (centred, high). The clock position and style come from Settings.
 static const int ALERT_Y = 30, ALERT_X0 = 82, ALERT_H = 38;
 static inline Color rgb24(uint32_t c) { return rgb((int)((c >> 16) & 0xFF), (int)((c >> 8) & 0xFF), (int)(c & 0xFF)); }
-static inline int clockSizeOf(const Settings &s) { return s.clock_size < 10 ? 10 : s.clock_size > 40 ? 40 : (int)s.clock_size; }
+static inline int clockSizeOf(const ClockCfg &ck) { return ck.size < 10 ? 10 : ck.size > 40 ? 40 : (int)ck.size; }
 static inline int clampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-static Box clockBox(const Settings &s, bool utc) {
-  const int sz = clockSizeOf(s), cx = clampInt(s.clock_x, 0, SCREEN_W - 1), cy = clampInt(s.clock_y, 0, SCREEN_H - 1);
+static Box clockBox(const ClockCfg &ck, bool utc) {
+  const int sz = clockSizeOf(ck), cx = clampInt(ck.x, 0, SCREEN_W - 1), cy = clampInt(ck.y, 0, SCREEN_H - 1);
   const int w = Canvas::textScaledWidth(utc ? "00:00Z" : "00:00", sz), h = sz;
-  const int pad = s.clock_style == 0 ? 4 : s.clock_style == 2 ? 1 : 0;
-  return Box{cx - w / 2 - pad, cy, cx + (w + 1) / 2 + pad, cy + h + (s.clock_style == 0 ? 4 : s.clock_style == 2 ? 2 : 0)};
+  const int pad = ck.style == 0 ? 4 : ck.style == 2 ? 1 : 0;
+  return Box{cx - w / 2 - pad, cy, cx + (w + 1) / 2 + pad, cy + h + (ck.style == 0 ? 4 : ck.style == 2 ? 2 : 0)};
 }
 static void tagMetrics(const Settings &set, const Aircraft &a, const Logo *logo, int &w, int &h, int &text_h, char *route, size_t rn, char *data, size_t dn) {
   tagText(set, a, route, rn, data, dn);
@@ -607,12 +612,14 @@ void Radar::layoutLabels() const {
   auto mixin = [&key](uint32_t v) { key = (key ^ v) * 16777619u; };
   mixin(now_ms); mixin((uint32_t)count); mixin((uint32_t)selected); mixin((uint32_t)(range_km * 16)); mixin(set.font);
   mixin((uint32_t)set.units ^ ((uint32_t)set.units_split << 4) ^ ((uint32_t)set.temp_unit << 5) ^ ((uint32_t)set.wind_unit << 6) ^ ((uint32_t)set.dist_unit << 8));
+  const ClockCfg &rck = clockFor(set, 0);
   mixin((set.labels ? 1u : 0) | (set.altitude ? 2u : 0) | (set.tag ? 4u : 0) | (set.tag_route ? 8u : 0) | (set.tag_type ? 16u : 0) |
         (set.tag_level ? 32u : 0) | (set.tag_speed ? 64u : 0) | (set.declutter ? 128u : 0) | (set.logos ? 256u : 0) | (set.card ? 512u : 0) |
-        (set.clock && clock_min >= 0 ? 1024u : 0) | (alert[0] ? 2048u : 0) | (set.type_names ? 4096u : 0) | (set.metric ? 8192u : 0));
-  if (set.clock && clock_min >= 0) {
-    mixin(((uint32_t)set.clock_size) ^ ((uint32_t)set.clock_style << 6) ^ ((uint32_t)(uint16_t)set.clock_x << 8) ^ ((uint32_t)(uint16_t)set.clock_y << 20));
-    mixin(set.clock_color); mixin(set.clock_bg_color);
+        (rck.enabled && clock_min >= 0 ? 1024u : 0) | (alert[0] ? 2048u : 0) | (set.type_names ? 4096u : 0) | (set.metric ? 8192u : 0) |
+        (set.card_avoid_clock ? 16384u : 0) | ((uint32_t)set.lang << 15));
+  if (rck.enabled && clock_min >= 0) {
+    mixin(((uint32_t)rck.size) ^ ((uint32_t)rck.style << 6) ^ ((uint32_t)(uint16_t)rck.x << 8) ^ ((uint32_t)(uint16_t)rck.y << 20));
+    mixin(rck.color); mixin(rck.bg_color);
   }
   // the highlighted aircraft's logo may arrive at any moment; when it does the box grows to hold it
   const Logo *logo = set.logos && logos && (set.tag || set.card) && selected >= 0 && selected < count && ac[selected].airline_icao[0] ? logos->logo(ac[selected].airline_icao) : nullptr;
@@ -631,7 +638,7 @@ void Radar::layoutLabels() const {
     if (seen[i]) taken[n_taken++] = Box{(int)sx[i] - 12, (int)sy[i] - 12, (int)sx[i] + 13, (int)sy[i] + 13};
   }
   const int n_icons = n_taken;                                       // what follows is furniture, not aircraft
-  if (set.clock && clock_min >= 0) taken[n_taken++] = clockBox(set, clock_utc);
+  if (rck.enabled && clock_min >= 0) taken[n_taken++] = clockBox(rck, clock_utc);
   if (alert[0]) taken[n_taken++] = Box{ALERT_X0, ALERT_Y, SCREEN_W - ALERT_X0, ALERT_Y + ALERT_H};
 
   tag_w_ = 0;
@@ -649,27 +656,34 @@ void Radar::layoutLabels() const {
       {x - dg - w, y + dg}, {x + dg, y + dg}
     };
     const Box notice{ALERT_X0, ALERT_Y, SCREEN_W - ALERT_X0, ALERT_Y + ALERT_H};
-    const bool has_clock = set.clock && clock_min >= 0;
-    const Box cbox = has_clock ? clockBox(set, clock_utc) : Box{0, 0, 0, 0};
+    const bool has_clock = rck.enabled && clock_min >= 0;
+    const bool avoid_clk = set.card_avoid_clock && has_clock;
+    const Box cbox = has_clock ? clockBox(rck, clock_utc) : Box{0, 0, 0, 0};
     int bx = 0, by = 0;
     bool placed = false;
-    // Pass 1: inside the circle and clear of both notice and clock.
+    // Pass 1: inside the circle, clear of notice and (when enabled) clear of the clock.
     for (int k = 0; k < 8 && !placed; k++) {
       Box b{cand[k][0], cand[k][1], cand[k][0] + w, cand[k][1] + h};
-      if (boxInScope(b, 4) && !(alert[0] && overlap(b, notice)) && !(has_clock && overlap(b, cbox))) { bx = cand[k][0]; by = cand[k][1]; placed = true; }
+      if (boxInScope(b, 4) && !(alert[0] && overlap(b, notice)) && !(avoid_clk && overlap(b, cbox))) { bx = cand[k][0]; by = cand[k][1]; placed = true; }
     }
-    // Pass 2: inside the circle, allowing notice/clock overlap rather than clipping.
-    for (int k = 0; k < 8 && !placed; k++) {
-      Box b{cand[k][0], cand[k][1], cand[k][0] + w, cand[k][1] + h};
-      if (boxInScope(b, 4)) { bx = cand[k][0]; by = cand[k][1]; placed = true; }
+    // Pass 2: if not dodging the clock, accept any candidate inside the circle and clear of notice.
+    if (!placed && !avoid_clk) {
+      for (int k = 0; k < 8 && !placed; k++) {
+        Box b{cand[k][0], cand[k][1], cand[k][0] + w, cand[k][1] + h};
+        if (boxInScope(b, 4) && !(alert[0] && overlap(b, notice))) { bx = cand[k][0]; by = cand[k][1]; placed = true; }
+      }
+      for (int k = 0; k < 8 && !placed; k++) {
+        Box b{cand[k][0], cand[k][1], cand[k][0] + w, cand[k][1] + h};
+        if (boxInScope(b, 4)) { bx = cand[k][0]; by = cand[k][1]; placed = true; }
+      }
     }
-    // Pass 3: pull radially inward toward CENTRE until all 4 corners lie inside the visible circle.
+    // Pass 3: pull radially inward toward CENTRE (and dodge the clock when requested) keeping all 4 corners inside the circle.
     if (!placed) {
       const Box own_icon{x - 14, y - 14, x + 14, y + 14};
       const float start_cx = (x > CENTRE ? (float)(x - dg - w / 2) : (float)(x + dg + w / 2));
       const float start_cy = (y > CENTRE ? (float)(y - dg - h / 2) : (float)(y + dg + h / 2));
-      int fallback_x = (int)lroundf(CENTRE - w * 0.5f), fallback_y = (int)lroundf(CENTRE - h * 0.5f);
-      bool have_fb = false;
+      int fb_icon_x = 0, fb_icon_y = 0; bool have_fb_icon = false;
+      int fb_any_x = (int)lroundf(CENTRE - w * 0.5f), fb_any_y = (int)lroundf(CENTRE - h * 0.5f); bool have_fb_any = false;
       for (int s = 0; s <= 100; s++) {
         const float t = (float)s * 0.01f;
         const int cx = (int)lroundf(start_cx + (CENTRE - start_cx) * t);
@@ -677,12 +691,38 @@ void Radar::layoutLabels() const {
         const int tx = clampInt(cx - w / 2, 4, SCREEN_W - 4 - w);
         const int ty = clampInt(cy - h / 2, 4, SCREEN_H - 4 - h);
         const Box b{tx, ty, tx + w, ty + h};
-        if (boxInScope(b, 4)) {
-          if (!have_fb) { fallback_x = tx; fallback_y = ty; have_fb = true; }
-          if (!overlap(b, own_icon)) { bx = tx; by = ty; placed = true; break; }
+        if (!boxInScope(b, 4)) continue;
+        if (!have_fb_any) { fb_any_x = tx; fb_any_y = ty; have_fb_any = true; }
+        if (overlap(b, own_icon)) continue;
+        if (!have_fb_icon) { fb_icon_x = tx; fb_icon_y = ty; have_fb_icon = true; }
+        if (!(alert[0] && overlap(b, notice)) && !(avoid_clk && overlap(b, cbox))) { bx = tx; by = ty; placed = true; break; }
+      }
+      // If radial pull still grazed the clock, try the 4 anchor sides around the clock box and take the closest clear one.
+      if (!placed && avoid_clk) {
+        const int mid_x = (cbox.x0 + cbox.x1) / 2 - w / 2;
+        const int mid_y = (cbox.y0 + cbox.y1) / 2 - h / 2;
+        const int dodge[4][2] = {{mid_x, cbox.y0 - 4 - h}, {mid_x, cbox.y1 + 4}, {cbox.x0 - 4 - w, mid_y}, {cbox.x1 + 4, mid_y}};
+        int best_d2 = 0;
+        for (int k = 0; k < 4; k++) {
+          const int tx = clampInt(dodge[k][0], 4, SCREEN_W - 4 - w);
+          const int ty = clampInt(dodge[k][1], 4, SCREEN_H - 4 - h);
+          const Box b{tx, ty, tx + w, ty + h};
+          if (!boxInScope(b, 4) || overlap(b, cbox) || overlap(b, own_icon) || (alert[0] && overlap(b, notice))) continue;
+          const int dx = tx + w / 2 - x, dy = ty + h / 2 - y, d2 = dx * dx + dy * dy;
+          if (!placed || d2 < best_d2) { bx = tx; by = ty; best_d2 = d2; placed = true; }
         }
       }
-      if (!placed) { bx = fallback_x; by = fallback_y; }
+      // Last resort: any in-circle candidate clearing notice, then clearing own_icon, then any in-circle spot.
+      if (!placed && avoid_clk) {
+        for (int k = 0; k < 8 && !placed; k++) {
+          Box b{cand[k][0], cand[k][1], cand[k][0] + w, cand[k][1] + h};
+          if (boxInScope(b, 4) && !(alert[0] && overlap(b, notice))) { bx = cand[k][0]; by = cand[k][1]; placed = true; }
+        }
+      }
+      if (!placed) {
+        if (have_fb_icon) { bx = fb_icon_x; by = fb_icon_y; }
+        else { bx = fb_any_x; by = fb_any_y; }
+      }
     }
     tag_x_ = (int16_t)bx; tag_y_ = (int16_t)by; tag_w_ = (int16_t)w; tag_h_ = (int16_t)h;
     taken[n_taken++] = Box{bx - 2, by - 2, bx + w + 2, by + h + 2};
@@ -872,9 +912,11 @@ static void drawCard(Canvas &c, const Settings &set, const Aircraft &a, bool at_
   c.blendRect(0, top, SCREEN_W, bottom - top, COL_CARD, 225);
   c.blendRect(30, at_top ? bottom - 1 : top, SCREEN_W - 60, 1, COL_RING, 255);
   char line[48];
-  c.textCentred(180, y, a.airline[0] ? a.airline : "Private / unknown", 2, COL_SEL);
+  const char *priv = set.lang == Lang::PtBr ? "Privado / desconhecido" : set.lang == Lang::Es ? "Privado / desconocido" : "Private / unknown";
+  const char *noroute = set.lang == Lang::PtBr ? "sem rota" : set.lang == Lang::Es ? "sin ruta" : "no route";
+  c.textCentred(180, y, a.airline[0] ? a.airline : priv, 2, COL_SEL);
   if (a.origin[0] && a.dest[0]) snprintf(line, sizeof line, "%s > %s", a.origin, a.dest);
-  else snprintf(line, sizeof line, "no route");
+  else snprintf(line, sizeof line, "%s", noroute);
   const int medium = lineHeight(2) + 7, large = lineHeight(3) + 8;   // 23 and 32 with the classic font
   if (logo) {                                                        // the logo sits in a soft-light badge beside the route, the pair centred
     const int badge = LOGO_SIZE + 4;
@@ -891,18 +933,19 @@ static void drawCard(Canvas &c, const Settings &set, const Aircraft &a, bool at_
 }
 
 static void drawClock(Canvas &c, const Radar &r) {
-  if (!r.set.clock || r.clock_min < 0) return;
+  const ClockCfg &ck = clockFor(r.set, r.page);
+  if (!ck.enabled || r.clock_min < 0) return;
   setFont(r.set.font);
   char hm[32];                                                       // room for any int, however odd the clock
   snprintf(hm, sizeof hm, "%02d:%02d%s", r.clock_min / 60 % 24, r.clock_min % 60, r.clock_utc ? "Z" : "");
-  const int sz = clockSizeOf(r.set);
-  const int cx = clampInt(r.set.clock_x, 0, SCREEN_W - 1), cy = clampInt(r.set.clock_y, 0, SCREEN_H - 1);
+  const int sz = clockSizeOf(ck);
+  const int cx = clampInt(ck.x, 0, SCREEN_W - 1), cy = clampInt(ck.y, 0, SCREEN_H - 1);
   const int w = Canvas::textScaledWidth(hm, sz), h = sz;
-  const Color fg = rgb24(r.set.clock_color), bg = rgb24(r.set.clock_bg_color);
-  if (r.set.clock_style == 0) {
+  const Color fg = rgb24(ck.color), bg = rgb24(ck.bg_color);
+  if (ck.style == 0) {
     c.blendRect(cx - w / 2 - 4, cy, w + 8, h + 4, bg, 200);
     c.textScaledCentred(cx, cy + 2, hm, sz, fg);
-  } else if (r.set.clock_style == 2) {
+  } else if (ck.style == 2) {
     static const int8_t OFF[8][2] = {{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1}};
     for (int i = 0; i < 8; i++) c.textScaledCentred(cx + OFF[i][0], cy + 2 + OFF[i][1], hm, sz, bg);
     c.textScaledCentred(cx, cy + 2, hm, sz, fg);
@@ -965,7 +1008,17 @@ HOT void Radar::draw(Canvas &c) const {
   if (selected >= 0 && selected < count) {
     const Blip &b = blip(selected);
     if (b.shown) {
-      if (set.card) drawCard(c, set, ac[selected], b.y > CENTRE, tag_logo_);
+      if (set.card) {
+        bool at_top = b.y > CENTRE;
+        const ClockCfg &rck = clockFor(set, 0);
+        if (set.card_avoid_clock && rck.enabled && clock_min >= 0) {
+          const Box cb = clockBox(rck, clock_utc);
+          const Box top_card{0, 0, SCREEN_W, 152}, bot_card{0, 208, SCREEN_W, SCREEN_H};
+          if (at_top && overlap(top_card, cb) && !overlap(bot_card, cb)) at_top = false;
+          else if (!at_top && overlap(bot_card, cb) && !overlap(top_card, cb)) at_top = true;
+        }
+        drawCard(c, set, ac[selected], at_top, tag_logo_);
+      }
       drawAircraft(c, *this, ac[selected], b, true, tag, tag_logo_);
     }
   }

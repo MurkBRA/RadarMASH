@@ -77,7 +77,7 @@ static bool isNumber(const char *v) {
 static const char *const NUMBERS[] = {"brightness", "map_style", "map_brightness", "max_aircraft", "map_detail", "sweep_seconds", "sweep_glow", "refresh_s",
                                       "range_km", "night", "night_brightness", "night_start_min", "night_end_min", "units", "temp_unit", "wind_unit", "dist_unit", "page_cycle_s",
                                       "overhead_km", "clock_size", "clock_x", "clock_y", "clock_style", nullptr};
-static const char *const WORDS[] = {"font", "board_airport", nullptr};
+static const char *const WORDS[] = {"font", "board_airport", "lang", nullptr};
 
 Cmd command(const char *name, const char *value, Radar &r, Watch &w, uint32_t now, char *json, size_t n) {
   static const char *const ON[] = {"on", "true", "1", "yes", nullptr}, *const OFF[] = {"off", "false", "0", "no", nullptr};
@@ -110,6 +110,12 @@ Cmd command(const char *name, const char *value, Radar &r, Watch &w, uint32_t no
       if (strcmp(r.ac[i].callsign, value) == 0) { r.selected = i; r.last_cycle_ms = now; setPage(r, Page::Radar, now); return Cmd::Done; }
     return Cmd::Bad;
   }
+  if (strcmp(name, "clock") == 0) {
+    bool to;
+    if (word(value, ON)) to = true; else if (word(value, OFF)) to = false; else if (strcmp(value, "toggle") == 0) to = !r.set.clocks[0].enabled; else return Cmd::Bad;
+    snprintf(json, n, "{\"clock\":%s}", to ? "true" : "false");
+    return Cmd::Settings;
+  }
   if (bool *t = toggleByName(r.set, name)) {
     bool to;
     if (word(value, ON)) to = true; else if (word(value, OFF)) to = false; else if (strcmp(value, "toggle") == 0) to = !*t; else return Cmd::Bad;
@@ -124,7 +130,7 @@ Cmd command(const char *name, const char *value, Radar &r, Watch &w, uint32_t no
   if (word(name, WORDS)) {
     if (strlen(value) > 15) return Cmd::Bad;
     for (const char *p = value; *p; p++)
-      if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9'))) return Cmd::Bad;
+      if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '-')) return Cmd::Bad;
     snprintf(json, n, "{\"%s\":\"%s\"}", name, value);
     return Cmd::Settings;
   }

@@ -52,7 +52,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.5.0-murk.4"
+#define FW_VERSION "0.5.0-murk.5"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -1808,15 +1808,15 @@ static size_t currentConfigJson(char *buf, size_t n, bool for_saving = false) { 
   if (!watch.away) cfg.range_km = radar.range_km;        // (the range while away at an emergency is not the user's choice)
   return configToJson(cfg, buf, n, for_saving);          // only the saved copy holds the control key
 }
+static char cfg_json_buf[CONFIG_JSON_MAX];               // shared on the single loop task to keep stack headroom safe
 static void saveConfigIfDue() {
   if (!cfg_dirty || millis() - cfg_dirty_ms < 3000) return;
-  char buf[CONFIG_JSON_MAX];
   size_t n;
-  { Lock lock; n = currentConfigJson(buf, sizeof buf, true); }
+  { Lock lock; n = currentConfigJson(cfg_json_buf, sizeof cfg_json_buf, true); }
   static uint32_t saved_sum = 0;                         // nothing changed (a page switch, say): spare the flash a write
   uint32_t sum = 2166136261u;
-  for (size_t i = 0; i < n; i++) sum = (sum ^ (uint8_t)buf[i]) * 16777619u;
-  if (n && sum != saved_sum) { prefs.putString("config", buf); saved_sum = sum; }
+  for (size_t i = 0; i < n; i++) sum = (sum ^ (uint8_t)cfg_json_buf[i]) * 16777619u;
+  if (n && sum != saved_sum) { prefs.putString("config", cfg_json_buf); saved_sum = sum; }
   cfg_dirty = false;
 }
 static void loadConfig() {
@@ -1969,26 +1969,24 @@ static void hStatus() {
 }
 
 static void hSettingsGet() {
-  char buf[CONFIG_JSON_MAX];
-  { Lock lock; currentConfigJson(buf, sizeof buf); }
-  server.send(200, "application/json", buf);
+  { Lock lock; currentConfigJson(cfg_json_buf, sizeof cfg_json_buf); }
+  server.send(200, "application/json", cfg_json_buf);
 }
 static void hSettingsPost() {
   touch();
   String body = server.arg("plain");
-  char buf[CONFIG_JSON_MAX];
   bool good;
   {
     Lock lock;
     cfg.set = radar.set;
     if (!watch.away) cfg.range_km = radar.range_km;
     good = configFromJson(body.c_str(), body.length(), cfg);
-    if (good) { applyConfig(); currentConfigJson(buf, sizeof buf); }
+    if (good) { applyConfig(); currentConfigJson(cfg_json_buf, sizeof cfg_json_buf); }
   }
   if (!good) { server.send(400, "application/json", "{\"error\":\"not JSON\"}"); return; }
   applyBacklight();
   markDirty();
-  server.send(200, "application/json", buf);
+  server.send(200, "application/json", cfg_json_buf);
 }
 static void hFonts() { char b[600]; fontsJson(b, sizeof b); server.send(200, "application/json", b); }
 static void hPress() { touch(); { Lock lock; doPress(Press::Short, radar, watch, millis()); } ok(); }

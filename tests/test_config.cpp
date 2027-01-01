@@ -107,15 +107,30 @@ TEST(config_only_accepts_real_web_addresses) {
   CHECK(strstr(web, "\"feed_key_set\":true") != nullptr && strstr(web, "\"map_key_set\":true") != nullptr);
   CHECK(strstr(disk, "\"feed_key\":\"abc-123_XYZ\"") != nullptr && strstr(disk, "\"map_key\":\"tok.999\"") != nullptr);
   CHECK(load(c, "{\"clock_size\":3,\"clock_x\":90,\"clock_y\":24,\"clock_style\":2,\"clock_color\":\"#ffaa00\",\"clock_bg_color\":\"#112233\"}"));
-  CHECK(c.set.clock_size == 24 && c.set.clock_x == 90 && c.set.clock_y == 24 && c.set.clock_style == 2);
-  CHECK(c.set.clock_color == 0xFFAA00u && c.set.clock_bg_color == 0x112233u);
-  CHECK(load(c, "{\"clock_size\":1}") && c.set.clock_size == 10);
-  CHECK(load(c, "{\"clock_size\":2}") && c.set.clock_size == 16);
-  CHECK(load(c, "{\"clock_size\":28}") && c.set.clock_size == 28);
+  CHECK(c.set.clocks[0].size == 24 && c.set.clocks[0].x == 90 && c.set.clocks[0].y == 24 && c.set.clocks[0].style == 2);
+  CHECK(c.set.clocks[0].color == 0xFFAA00u && c.set.clocks[0].bg_color == 0x112233u);
+  CHECK(load(c, "{\"clock_size\":1}") && c.set.clocks[0].size == 10);
+  CHECK(load(c, "{\"clock_size\":2}") && c.set.clocks[0].size == 16);
+  CHECK(load(c, "{\"clock_size\":28}") && c.set.clocks[0].size == 28);
   CHECK(load(c, "{\"clock_size\":99,\"clock_x\":999,\"clock_y\":-5,\"clock_style\":7,\"clock_color\":\"nothex\"}"));
-  CHECK(c.set.clock_size == 40 && c.set.clock_x == 359 && c.set.clock_y == 0 && c.set.clock_style == 2 && c.set.clock_color == 0xFFAA00u);
-  CHECK(load(c, "{\"clock_size\":0}") && c.set.clock_size == 10);
+  CHECK(c.set.clocks[0].size == 40 && c.set.clocks[0].x == 359 && c.set.clocks[0].y == 0 && c.set.clocks[0].style == 2 && c.set.clocks[0].color == 0xFFAA00u);
+  CHECK(load(c, "{\"clock_size\":0}") && c.set.clocks[0].size == 10);
   CHECK(dump(c).find("\"clock_color\":\"#ffaa00\"") != std::string::npos);
+  // Independent per-page clocks (radar, weather, board, log) + lang + card_avoid_clock.
+  Config p;
+  CHECK(p.set.lang == Lang::PtBr && p.set.card_avoid_clock);
+  CHECK(load(p, "{\"lang\":\"es\",\"card_avoid_clock\":false,\"clocks\":[{\"enabled\":true,\"size\":18,\"x\":180,\"y\":310,\"style\":0,\"color\":\"#8cffbe\",\"bg_color\":\"#000e08\"},{\"enabled\":false,\"size\":22,\"x\":120,\"y\":40,\"style\":1,\"color\":\"#ffffff\",\"bg_color\":\"#000000\"},{\"enabled\":true,\"size\":14,\"x\":220,\"y\":300,\"style\":2,\"color\":\"#ffaa00\",\"bg_color\":\"#111111\"},{\"enabled\":true,\"size\":30,\"x\":180,\"y\":180,\"style\":0,\"color\":\"#00ff00\",\"bg_color\":\"#002200\"}]}"));
+  CHECK(p.set.lang == Lang::Es && !p.set.card_avoid_clock);
+  CHECK(p.set.clocks[0].size == 18 && !p.set.clocks[1].enabled && p.set.clocks[1].size == 22 && p.set.clocks[2].style == 2 && p.set.clocks[3].size == 30);
+  std::string pj = dump(p);
+  Config p2;
+  CHECK(configFromJson(pj.data(), pj.size(), p2));
+  CHECK(p2.set.lang == Lang::Es && !p2.set.card_avoid_clock && !p2.set.clocks[1].enabled && p2.set.clocks[3].size == 30);
+  // Legacy v1 saved file (no "clocks" array) migrates flat clock settings across all 4 pages.
+  Config leg;
+  CHECK(load(leg, "{\"v\":1,\"clock\":true,\"clock_size\":3,\"clock_x\":150,\"clock_y\":50,\"clock_style\":2,\"clock_color\":\"#ff00ff\",\"clock_bg_color\":\"#010203\"}"));
+  for (int i = 0; i < CLOCK_PAGES; i++)
+    CHECK(leg.set.clocks[i].size == 24 && leg.set.clocks[i].x == 150 && leg.set.clocks[i].y == 50 && leg.set.clocks[i].style == 2 && leg.set.clocks[i].color == 0xFF00FFu);
   CHECK(load(c, "{\"feed_key\":\"\",\"map_key\":\"\"}") && c.feed_key[0] == 0 && c.map_key[0] == 0);
   // Independent units survive round-trip and override legacy preset cleanly.
   Config u;

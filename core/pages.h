@@ -46,7 +46,7 @@ struct Weather {
 };
 // False (leaving `out` alone) unless the reply has at least a temperature and a weather code that make sense.
 bool parseWeather(const char *text, size_t len, Weather &out);
-const char *weatherText(int code);                    // "Light rain"; "" for a code not known
+const char *weatherText(int code, Lang lang = Lang::En);   // "Light rain" / "Chuva fraca"; "" for a code not known
 
 // Night dimming. mode 0: never. 1: between sunset and sunrise (needs the weather). 2: between two set times.
 // clock_min is local minutes after midnight, or -1 if the time is not known (then it is not night).

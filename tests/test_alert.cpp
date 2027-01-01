@@ -155,14 +155,14 @@ TEST(clock_offset_reply_is_read_and_checked) {
 
 TEST(clock_settings_round_trip_and_clamp) {
   Config c;
-  CHECK(c.utc_auto && c.utc_offset_min == 0 && c.set.clock && c.set.alerts);
+  CHECK(c.utc_auto && c.utc_offset_min == 0 && c.set.clocks[0].enabled && c.set.alerts);
   const char *j = "{\"utc_auto\":false,\"utc_offset_min\":330,\"clock\":false,\"alerts\":false}";
   CHECK(configFromJson(j, strlen(j), c));
   char buf[CONFIG_JSON_MAX];
   CHECK(configToJson(c, buf, sizeof buf) > 0);
   Config d;
   CHECK(configFromJson(buf, strlen(buf), d));
-  CHECK(!d.utc_auto && d.utc_offset_min == 330 && !d.set.clock && !d.set.alerts);
+  CHECK(!d.utc_auto && d.utc_offset_min == 330 && !d.set.clocks[0].enabled && !d.set.alerts);
   const char *wild = "{\"utc_offset_min\":100000}";
   configFromJson(wild, strlen(wild), d);
   CHECK(((int)d.utc_offset_min) == (840));

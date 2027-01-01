@@ -175,6 +175,7 @@ TEST(every_page_draws_the_same_in_strips_full_or_empty) {
 
 TEST(visitor_notice_in_the_units_asked_for) {
   Radar &r = *freshRadar();
+  r.set.lang = Lang::En;
   r.count = 1;
   r.ac[0] = plane("aaa002", "ASCOT1", 51.0, -0.9); r.ac[0].shape = Shape::Military; snprintf(r.ac[0].type, 5, "A400");
   { Visitors v; v.check(r, "", false, 1000); CHECK(strstr(v.line2, "km E") && strstr(v.line2, "FL300")); }
@@ -187,6 +188,7 @@ TEST(visitor_notice_in_the_units_asked_for) {
 
 TEST(visitors_are_announced_once) {
   Radar &r = *freshRadar();
+  r.set.lang = Lang::En;
   Visitors v;
   r.count = 3;
   r.ac[0] = plane("aaa001", "ORDNRY", 51.05, -1.0); snprintf(r.ac[0].type, 5, "A320");
@@ -215,6 +217,7 @@ TEST(visitors_are_announced_once) {
   CHECK(typeListed("A388,B744", "B744") && !typeListed("A388,B744", "B74") && !typeListed("A388", "") && !typeListed("", "A388"));
   // helicopters only when asked, and nothing out of view
   Radar &q = *freshRadar();
+  q.set.lang = Lang::En;
   Visitors h;
   q.count = 2; q.ac[0] = plane("ccc001", "HELI1", 51.02, -1.0); q.ac[0].shape = Shape::Heli;
   q.ac[1] = plane("ccc002", "FARMIL", 53.0, -1.0); q.ac[1].shape = Shape::Military;
@@ -222,6 +225,13 @@ TEST(visitors_are_announced_once) {
   CHECK(h.until == 0);
   h.check(q, "", true, 2000);
   CHECK(strncmp(h.line1, "HELICOPTER HELI1", 16) == 0);
+  CHECK(strcmp(weatherText(61, Lang::PtBr), "Chuva fraca") == 0);
+  CHECK(strcmp(weatherText(61, Lang::Es), "Lluvia debil") == 0);
+  Radar &pt = *freshRadar();
+  pt.set.lang = Lang::PtBr;
+  pt.count = 1; pt.ac[0] = plane("ddd001", "FAB01", 51.0, -0.9); pt.ac[0].shape = Shape::Military;
+  Visitors pv; pv.check(pt, "", false, 1000);
+  CHECK(strncmp(pv.line1, "MILITAR FAB01", 13) == 0 && strstr(pv.line2, "km L") != nullptr);
 }
 
 TEST(range_follows_the_nearest_aircraft) {

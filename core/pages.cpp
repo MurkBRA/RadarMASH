@@ -107,29 +107,32 @@ bool parseWeather(const char *text, size_t len, Weather &out) {
   return true;
 }
 
-const char *weatherText(int code) {
+const char *weatherText(int code, Lang lang) {
+  auto pick = [lang](const char *pt, const char *en, const char *es) {
+    return lang == Lang::PtBr ? pt : lang == Lang::Es ? es : en;
+  };
   switch (code) {
-    case 0: return "Clear";
-    case 1: return "Mainly clear";
-    case 2: return "Partly cloudy";
-    case 3: return "Overcast";
-    case 45: case 48: return "Fog";
-    case 51: case 53: case 55: return "Drizzle";
-    case 56: case 57: return "Freezing drizzle";
-    case 61: return "Light rain";
-    case 63: return "Rain";
-    case 65: return "Heavy rain";
-    case 66: case 67: return "Freezing rain";
-    case 71: return "Light snow";
-    case 73: return "Snow";
-    case 75: return "Heavy snow";
-    case 77: return "Snow grains";
-    case 80: return "Light showers";
-    case 81: return "Showers";
-    case 82: return "Heavy showers";
-    case 85: case 86: return "Snow showers";
-    case 95: return "Thunderstorm";
-    case 96: case 99: return "Thunder and hail";
+    case 0: return pick("Ceu limpo", "Clear", "Despejado");
+    case 1: return pick("Quase limpo", "Mainly clear", "Poco nuboso");
+    case 2: return pick("Parcialm. nublado", "Partly cloudy", "Parc. nublado");
+    case 3: return pick("Nublado", "Overcast", "Nublado");
+    case 45: case 48: return pick("Neblina", "Fog", "Niebla");
+    case 51: case 53: case 55: return pick("Chuvisco", "Drizzle", "Llovizna");
+    case 56: case 57: return pick("Chuvisco gelado", "Freezing drizzle", "Llovizna helada");
+    case 61: return pick("Chuva fraca", "Light rain", "Lluvia debil");
+    case 63: return pick("Chuva", "Rain", "Lluvia");
+    case 65: return pick("Chuva forte", "Heavy rain", "Lluvia fuerte");
+    case 66: case 67: return pick("Chuva gelada", "Freezing rain", "Lluvia helada");
+    case 71: return pick("Neve fraca", "Light snow", "Nieve debil");
+    case 73: return pick("Neve", "Snow", "Nieve");
+    case 75: return pick("Neve forte", "Heavy snow", "Nieve fuerte");
+    case 77: return pick("Graos de neve", "Snow grains", "Nieve granular");
+    case 80: return pick("Pancadas fracas", "Light showers", "Chubascos deb.");
+    case 81: return pick("Pancadas chuva", "Showers", "Chubascos");
+    case 82: return pick("Pancadas fortes", "Heavy showers", "Chubascos fte.");
+    case 85: case 86: return pick("Pancadas neve", "Snow showers", "Chubascos nieve");
+    case 95: return pick("Tempestade", "Thunderstorm", "Tormenta");
+    case 96: case 99: return pick("Trovoada/granizo", "Thunder and hail", "Tormenta/granizo");
     default: return "";
   }
 }
@@ -213,8 +216,11 @@ static const char *windUnit(const PageData &d) {
 static bool pageMiles(const PageData &d) {
   return effDistUnit(d.units, d.units_split, d.dist_unit) == DistUnit::Mi;
 }
-static const char *compass(float deg) {
-  static const char *const N[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+static const char *compass(float deg, Lang lang = Lang::En) {
+  static const char *const N_EN[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+  static const char *const N_PT[] = {"N", "NE", "L", "SE", "S", "SO", "O", "NO"};
+  static const char *const N_ES[] = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
+  const char *const *N = lang == Lang::PtBr ? N_PT : lang == Lang::Es ? N_ES : N_EN;
   int i = (int)floorf((deg + 22.5f) / 45.0f);
   return N[((i % 8) + 8) % 8];
 }
@@ -224,16 +230,25 @@ static void pageFrame(Canvas &c) {
   c.ring(CENTRE, CENTRE, RADAR_RADIUS, COL_RING);
 }
 
-static void drawWeather(Canvas &c, const PageData &d) {
+static void drawWeather(Canvas &c, const PageData &d, Lang lang) {
+  auto pick = [lang](const char *pt, const char *en, const char *es) {
+    return lang == Lang::PtBr ? pt : lang == Lang::Es ? es : en;
+  };
   pageFrame(c);
   const Weather &w = d.wx;
   if (!w.have) {
-    c.textCentred(180, 140, "Weather", 3, COL_TEXT);
-    c.textCentred(180, 184, d.wx_wanted ? "waiting for the forecast" : "set your position first", 1, COL_DIM);
+    c.textCentred(180, 140, pick("Clima", "Weather", "Clima"), 3, COL_TEXT);
+    c.textCentred(180, 184,
+                  d.wx_wanted ? pick("aguardando previsao", "waiting for the forecast", "esperando el pronostico")
+                              : pick("defina sua posicao antes", "set your position first", "define tu posicion antes"),
+                  1, COL_DIM);
     return;
   }
   // the wind, as an arrow at the rim flying in from where it blows
-  static const char *const NESW[] = {"N", "E", "S", "W"};
+  static const char *const NESW_EN[] = {"N", "E", "S", "W"};
+  static const char *const NESW_PT[] = {"N", "L", "S", "O"};
+  static const char *const NESW_ES[] = {"N", "E", "S", "O"};
+  const char *const *NESW = lang == Lang::PtBr ? NESW_PT : lang == Lang::Es ? NESW_ES : NESW_EN;
   for (int i = 0; i < 4; i++) {
     float a = i * PI_F / 2, r = RADAR_RADIUS - 12;
     c.textCentred((int)(CENTRE + sinf(a) * r), (int)(CENTRE - cosf(a) * r) - lineHeight(1) / 2, NESW[i], 1, COL_DIM);
@@ -246,35 +261,44 @@ static void drawWeather(Canvas &c, const PageData &d) {
     c.line(CENTRE + sx * base, CENTRE + sy * base, CENTRE + sx * tail, CENTRE + sy * tail, COL_HI);
   }
   char line[64];
-  c.textCentred(180, 52, weatherText(w.code), 2, COL_TEXT);
+  c.textCentred(180, 52, weatherText(w.code, lang), 2, COL_TEXT);
   // the picture and the temperature, side by side and centred as a pair
   snprintf(line, sizeof line, "%d\xF8", showTemp(w.temp_c, d));
   const int tw = Canvas::textWidth(line, 3), x0 = 180 - (44 + 12 + tw) / 2;
   drawSky(c, skyFor(w.code, w.is_day), (float)(x0 + 22), 104, 1.0f);
   c.text(x0 + 56, 84, line, 3, COL_TEXT);
-  snprintf(line, sizeof line, "feels %d\xF8", showTemp(w.feels_c, d));
+  snprintf(line, sizeof line, "%s %d\xF8", pick("sens.", "feels", "sens."), showTemp(w.feels_c, d));
   c.text(x0 + 56, 86 + lineHeight(3), line, 1, COL_GREY);
 
-  snprintf(line, sizeof line, "%s %d %s", compass(w.wind_deg), showWind(w.wind_kmh, d), windUnit(d));
+  snprintf(line, sizeof line, "%s %d %s", compass(w.wind_deg, lang), showWind(w.wind_kmh, d), windUnit(d));
   c.textCentred(180, 142, line, 2, COL_HI);
   if (w.gust_kmh > w.wind_kmh + 8) {
-    snprintf(line, sizeof line, "gusts %d", showWind(w.gust_kmh, d));
+    snprintf(line, sizeof line, "%s %d", pick("raj.", "gusts", "rach."), showWind(w.gust_kmh, d));
     c.textCentred(180, 144 + lineHeight(2), line, 1, COL_AMBER);
   }
-  snprintf(line, sizeof line, "Cloud %d%%   Humidity %d%%", (int)w.cloud, (int)w.humidity);
+  if (lang == Lang::PtBr) snprintf(line, sizeof line, "Nuvens %d%%  Umid. %d%%", (int)w.cloud, (int)w.humidity);
+  else if (lang == Lang::Es) snprintf(line, sizeof line, "Nubes %d%%  Humed. %d%%", (int)w.cloud, (int)w.humidity);
+  else snprintf(line, sizeof line, "Cloud %d%%   Humidity %d%%", (int)w.cloud, (int)w.humidity);
   c.textCentred(180, 180, line, 1, COL_TEXT);
-  snprintf(line, sizeof line, "Rain %.1f mm   %d hPa", (double)w.rain_mm, (int)lroundf(w.pressure_hpa));
+  if (lang == Lang::PtBr) snprintf(line, sizeof line, "Chuva %.1f mm   %d hPa", (double)w.rain_mm, (int)lroundf(w.pressure_hpa));
+  else if (lang == Lang::Es) snprintf(line, sizeof line, "Lluvia %.1f mm   %d hPa", (double)w.rain_mm, (int)lroundf(w.pressure_hpa));
+  else snprintf(line, sizeof line, "Rain %.1f mm   %d hPa", (double)w.rain_mm, (int)lroundf(w.pressure_hpa));
   c.textCentred(180, 195, line, 1, COL_TEXT);
   if (w.sunrise_min >= 0 && w.sunset_min >= 0) {
-    snprintf(line, sizeof line, "Sunrise %02d:%02d   Sunset %02d:%02d", w.sunrise_min / 60, w.sunrise_min % 60, w.sunset_min / 60, w.sunset_min % 60);
+    if (lang == Lang::PtBr) snprintf(line, sizeof line, "Nascer %02d:%02d  Por %02d:%02d", w.sunrise_min / 60, w.sunrise_min % 60, w.sunset_min / 60, w.sunset_min % 60);
+    else if (lang == Lang::Es) snprintf(line, sizeof line, "Orto %02d:%02d  Ocaso %02d:%02d", w.sunrise_min / 60, w.sunrise_min % 60, w.sunset_min / 60, w.sunset_min % 60);
+    else snprintf(line, sizeof line, "Sunrise %02d:%02d   Sunset %02d:%02d", w.sunrise_min / 60, w.sunrise_min % 60, w.sunset_min / 60, w.sunset_min % 60);
     c.textCentred(180, 210, line, 1, COL_BLUE);
   }
   c.blendRect(84, 229, 192, 1, COL_RING, 255);
-  static const char *const DAYS[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+  static const char *const DAYS_EN[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+  static const char *const DAYS_PT[] = {"Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"};
+  static const char *const DAYS_ES[] = {"Dom", "Lun", "Mar", "Mie", "Jue", "Vie", "Sab"};
+  const char *const *DAYS = lang == Lang::PtBr ? DAYS_PT : lang == Lang::Es ? DAYS_ES : DAYS_EN;
   for (int i = 0; i < w.days; i++) {
     const WeatherDay &day = w.day[i];
     const int x = 180 + (i - 1) * 66 + (w.days == 2 ? 33 : 0);
-    c.textCentred(x, 236, i == 0 ? "Today" : day.weekday >= 0 ? DAYS[day.weekday] : "", 1, COL_DIM);
+    c.textCentred(x, 236, i == 0 ? pick("Hoje", "Today", "Hoy") : day.weekday >= 0 ? DAYS[day.weekday] : "", 1, COL_DIM);
     drawSky(c, skyFor(day.code, true), (float)x, 262, 0.5f);
     snprintf(line, sizeof line, "%d / %d\xF8", showTemp(day.hi_c, d), showTemp(day.lo_c, d));
     c.textCentred(x, 277, line, 1, COL_TEXT);
@@ -339,41 +363,56 @@ static int newest(const Sightings &s, const Sighting **out, int max, Want want, 
   return n;
 }
 
-static void drawBoard(Canvas &c, const PageData &d) {
+static void drawBoard(Canvas &c, const PageData &d, Lang lang) {
+  auto pick = [lang](const char *pt, const char *en, const char *es) {
+    return lang == Lang::PtBr ? pt : lang == Lang::Es ? es : en;
+  };
   pageFrame(c);
   char ap[5], line[64], hm[8];
   boardAirport(d, ap);
   if (!ap[0]) {
-    c.textCentred(180, 140, "Airport board", 2, COL_TEXT);
-    c.textCentred(180, 172, "no flights with a known route yet", 1, COL_DIM);
+    c.textCentred(180, 140, pick("Painel do aeroporto", "Airport board", "Panel aeropuerto"), 2, COL_TEXT);
+    c.textCentred(180, 172, pick("sem voos com rota conhecida", "no flights with a known route yet", "sin vuelos con ruta conocida"), 1, COL_DIM);
     return;
   }
   snprintf(line, sizeof line, "%s", ap);
   c.textCentred(180, 40, line, 3, COL_HI);
-  c.textCentred(180, 42 + lineHeight(3), "arrivals and departures seen", 1, COL_DIM);
+  c.textCentred(180, 42 + lineHeight(3), pick("chegadas e partidas vistas", "arrivals and departures seen", "llegadas y salidas vistas"), 1, COL_DIM);
   const Sighting *rows[7];
   int n = newest(d.seen, rows, 7, [&](const Sighting &s) { return strcmp(s.origin, ap) == 0 || strcmp(s.dest, ap) == 0; },
                  [](const Sighting &s) { return (int32_t)s.last_ms; });
-  if (!n) c.textCentred(180, 160, "none lately", 1, COL_DIM);
+  if (!n) c.textCentred(180, 160, pick("nenhum recente", "none lately", "ninguno reciente"), 1, COL_DIM);
   for (int i = 0; i < n; i++) {
     const Sighting &s = *rows[i];
     const bool arriving = strcmp(s.dest, ap) == 0;
     timeText(s.last, d.utc_offset_min, hm);
-    snprintf(line, sizeof line, "%s %s %s %s", hm, s.callsign[0] ? s.callsign : s.hex, arriving ? "from" : "to", arriving ? s.origin : s.dest);
+    snprintf(line, sizeof line, "%s %s %s %s", hm, s.callsign[0] ? s.callsign : s.hex,
+             arriving ? pick("de", "from", "de") : pick("para", "to", "a"), arriving ? s.origin : s.dest);
     c.textCentred(180, 92 + i * 26, line, 2, arriving ? COL_BLUE : COL_AMBER);
   }
 }
 
 static void drawLog(Canvas &c, const Settings &set, const PageData &d) {
+  const Lang lang = set.lang;
+  auto pick = [lang](const char *pt, const char *en, const char *es) {
+    return lang == Lang::PtBr ? pt : lang == Lang::Es ? es : en;
+  };
   pageFrame(c);
   char line[64], hm[8];
-  c.textCentred(180, 40, "Overhead", 3, COL_HI);
-  if (pageMiles(d)) snprintf(line, sizeof line, "passed within %.1f mi", (double)milesOf(d.overhead_km));
-  else snprintf(line, sizeof line, "passed within %g km", (double)d.overhead_km);
+  c.textCentred(180, 40, pick("Sobrevoo", "Overhead", "Sobrevuelo"), 3, COL_HI);
+  if (pageMiles(d)) {
+    if (lang == Lang::PtBr) snprintf(line, sizeof line, "passaram a ate %.1f mi", (double)milesOf(d.overhead_km));
+    else if (lang == Lang::Es) snprintf(line, sizeof line, "pasaron a %.1f mi", (double)milesOf(d.overhead_km));
+    else snprintf(line, sizeof line, "passed within %.1f mi", (double)milesOf(d.overhead_km));
+  } else {
+    if (lang == Lang::PtBr) snprintf(line, sizeof line, "passaram a ate %g km", (double)d.overhead_km);
+    else if (lang == Lang::Es) snprintf(line, sizeof line, "pasaron a %g km", (double)d.overhead_km);
+    else snprintf(line, sizeof line, "passed within %g km", (double)d.overhead_km);
+  }
   c.textCentred(180, 42 + lineHeight(3), line, 1, COL_DIM);
   const Sighting *rows[5];
   int n = newest(d.seen, rows, 5, [&](const Sighting &s) { return s.min_km <= d.overhead_km; }, [](const Sighting &s) { return (int32_t)s.last_ms; });
-  if (!n) c.textCentred(180, 160, "nothing yet", 1, COL_DIM);
+  if (!n) c.textCentred(180, 160, pick("nada ainda", "nothing yet", "nada aun"), 1, COL_DIM);
   for (int i = 0; i < n; i++) {
     const Sighting &s = *rows[i];
     const int y = 90 + i * 40;
@@ -391,8 +430,8 @@ static void drawLog(Canvas &c, const Settings &set, const PageData &d) {
 
 void drawPage(Canvas &c, const Radar &r, const PageData &d) {
   switch ((Page)r.page) {
-    case Page::Weather: drawWeather(c, d); break;
-    case Page::Board: drawBoard(c, d); break;
+    case Page::Weather: drawWeather(c, d, r.set.lang); break;
+    case Page::Board: drawBoard(c, d, r.set.lang); break;
     case Page::Log: drawLog(c, r.set, d); break;
     default: break;
   }
@@ -430,7 +469,11 @@ void Visitors::check(Radar &r, const char *types, bool helicopters, uint32_t now
     const char *type = typeShown(r.set, a.type);
     if (strlen(type) + strlen(name) > 17) type = a.type;   // the heading is one line of the notice: a long name gives way to the code
     if (listed) snprintf(line1, sizeof line1, "%.14s %.8s", type, name);
-    else snprintf(line1, sizeof line1, "%s %.8s", mil ? "MILITARY" : "HELICOPTER", name);
+    else {
+      const char *mil_lbl = r.set.lang == Lang::En ? "MILITARY" : "MILITAR";
+      const char *heli_lbl = r.set.lang == Lang::En ? "HELICOPTER" : "HELICOPTERO";
+      snprintf(line1, sizeof line1, "%s %.8s", mil ? mil_lbl : heli_lbl, name);
+    }
     const double kx = 111.32 * cos(r.home_lat * 3.14159265358979 / 180.0);
     float east = (float)((a.lon - r.home_lon) * kx), north = (float)((a.lat - r.home_lat) * 110.57);
     float bearing = atan2f(east, north) * 180.0f / PI_F;
@@ -441,7 +484,7 @@ void Visitors::check(Radar &r, const char *types, bool helicopters, uint32_t now
     levelText(r.set, a.alt_ft, level, sizeof level);
     const bool miles = useMiles(r.set);
     const int far = miles ? distanceMiles((float)km) : km;
-    snprintf(line2 + k, sizeof line2 - k, "%d %s %s  %s", far > 999 ? 999 : far, miles ? "mi" : "km", compass(bearing), level);
+    snprintf(line2 + k, sizeof line2 - k, "%d %s %s  %s", far > 999 ? 999 : far, miles ? "mi" : "km", compass(bearing, r.set.lang), level);
     until = (now + 30000UL) | 1; forced = false;
     busy = true;
     r.selected = i; r.last_cycle_ms = now;              // and the highlight goes to it

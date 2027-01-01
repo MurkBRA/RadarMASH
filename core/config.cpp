@@ -51,9 +51,19 @@ size_t configToJson(const Config &c, char *out, size_t n, bool for_saving) {
   o.add("\"range_km\":%d,\"live\":%s,\"refresh_s\":%d,\"include_ground\":%s,\"brightness\":%d,", (int)lroundf(c.range_km), c.live ? "true" : "false",
         (int)c.refresh_s, c.include_ground ? "true" : "false", (int)c.brightness);
   o.add("\"verify_certs\":%s,\"utc_auto\":%s,\"utc_offset_min\":%d,", c.verify_certs ? "true" : "false", c.utc_auto ? "true" : "false", (int)c.utc_offset_min);
-  o.add("\"clock_size\":%d,\"clock_x\":%d,\"clock_y\":%d,\"clock_style\":%d,\"clock_color\":\"#%06x\",\"clock_bg_color\":\"#%06x\",",
-        (int)c.set.clock_size, (int)c.set.clock_x, (int)c.set.clock_y, (int)c.set.clock_style,
-        (unsigned)(c.set.clock_color & 0xFFFFFFu), (unsigned)(c.set.clock_bg_color & 0xFFFFFFu));
+  const ClockCfg &rck = c.set.clocks[0];
+  o.add("\"clock\":%s,\"clock_size\":%d,\"clock_x\":%d,\"clock_y\":%d,\"clock_style\":%d,\"clock_color\":\"#%06x\",\"clock_bg_color\":\"#%06x\",",
+        rck.enabled ? "true" : "false", (int)rck.size, (int)rck.x, (int)rck.y, (int)rck.style,
+        (unsigned)(rck.color & 0xFFFFFFu), (unsigned)(rck.bg_color & 0xFFFFFFu));
+  o.add("\"clocks\":[");
+  for (int i = 0; i < CLOCK_PAGES; i++) {
+    const ClockCfg &ck = c.set.clocks[i];
+    o.add("%s{\"enabled\":%s,\"size\":%d,\"x\":%d,\"y\":%d,\"style\":%d,\"color\":\"#%06x\",\"bg_color\":\"#%06x\"}",
+          i ? "," : "", ck.enabled ? "true" : "false", (int)ck.size, (int)ck.x, (int)ck.y, (int)ck.style,
+          (unsigned)(ck.color & 0xFFFFFFu), (unsigned)(ck.bg_color & 0xFFFFFFu));
+  }
+  o.add("],");
+  o.str("lang", langCode(c.set.lang));
   o.str("font", FONTS[c.set.font < FONT_COUNT ? c.set.font : 0].id);
   o.str("feed_url", c.feed_url);
   o.str("feed_proto", c.feed_proto);
@@ -139,6 +149,39 @@ static void getColor24(json::Span obj, const char *key, uint32_t &out) {
   out = val;
 }
 
+static int mapClockSize(double d) {
+  int sz = (int)d;
+  if (sz == 1) return 10;
+  if (sz == 2) return 16;
+  if (sz == 3) return 24;
+  return sz < 10 ? 10 : sz > 40 ? 40 : sz;
+}
+
+static void parseClockObj(json::Span obj, ClockCfg &ck, bool legacy_names) {
+  double d;
+  getBool(obj, legacy_names ? "clock" : "enabled", ck.enabled);
+  if (getNum(obj, legacy_names ? "clock_size" : "size", 1, 40, d)) ck.size = (uint8_t)mapClockSize(d);
+  if (getNum(obj, legacy_names ? "clock_x" : "x", 0, 359, d)) ck.x = (int16_t)d;
+  if (getNum(obj, legacy_names ? "clock_y" : "y", 0, 359, d)) ck.y = (int16_t)d;
+  if (getNum(obj, legacy_names ? "clock_style" : "style", 0, 2, d)) ck.style = (uint8_t)d;
+  getColor24(obj, legacy_names ? "clock_color" : "color", ck.color);
+  getColor24(obj, legacy_names ? "clock_bg_color" : "bg_color", ck.bg_color);
+}
+
+static bool parseLang(const char *s, Lang &out) {
+  char low[16];
+  size_t k = 0;
+  for (; s[k] && k + 1 < sizeof low; k++) {
+    char ch = s[k];
+    low[k] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : (ch == '_' ? '-' : ch);
+  }
+  low[k] = 0;
+  if (strcmp(low, "pt-br") == 0 || strcmp(low, "pt") == 0) { out = Lang::PtBr; return true; }
+  if (strcmp(low, "en") == 0 || strcmp(low, "en-us") == 0 || strcmp(low, "en-gb") == 0) { out = Lang::En; return true; }
+  if (strcmp(low, "es") == 0 || strcmp(low, "es-es") == 0 || strcmp(low, "es-mx") == 0) { out = Lang::Es; return true; }
+  return false;
+}
+
 bool configFromJson(const char *text, size_t len, Config &c) {
   json::Span root = json::parse(text, len), v;
   if (!json::isObject(root)) return false;
@@ -171,19 +214,26 @@ bool configFromJson(const char *text, size_t len, Config &c) {
   getBool(root, "verify_certs", c.verify_certs);
   getBool(root, "utc_auto", c.utc_auto);
   if (getNum(root, "utc_offset_min", -720, 840, d)) c.utc_offset_min = (int16_t)d;
-  if (getNum(root, "clock_size", 1, 40, d)) {
-    int sz = (int)d;
-    if (sz == 1) sz = 10;
-    else if (sz == 2) sz = 16;
-    else if (sz == 3) sz = 24;
-    else if (sz < 10) sz = 10;
-    c.set.clock_size = (uint8_t)sz;
+  if (json::member(root, "lang", v)) {
+    char lbuf[16];
+    if (json::string(v, lbuf, sizeof lbuf)) parseLang(lbuf, c.set.lang);
   }
-  if (getNum(root, "clock_x", 0, 359, d)) c.set.clock_x = (int16_t)d;
-  if (getNum(root, "clock_y", 0, 359, d)) c.set.clock_y = (int16_t)d;
-  if (getNum(root, "clock_style", 0, 2, d)) c.set.clock_style = (uint8_t)d;
-  getColor24(root, "clock_color", c.set.clock_color);
-  getColor24(root, "clock_bg_color", c.set.clock_bg_color);
+  bool had_clocks_arr = false;
+  json::Span clks;
+  if (json::member(root, "clocks", clks) && json::isArray(clks)) {
+    had_clocks_arr = true;
+    const char *it = nullptr;
+    json::Span elem;
+    for (int i = 0; i < CLOCK_PAGES && json::element(clks, it, elem); i++) {
+      if (json::isObject(elem)) parseClockObj(elem, c.set.clocks[i], false);
+    }
+  } else {
+    parseClockObj(root, c.set.clocks[0], true);
+    // Migrate older saved v1 files (no "clocks" array) smoothly across all 4 pages.
+    if (!had_clocks_arr && json::member(root, "v", v)) {
+      for (int i = 1; i < CLOCK_PAGES; i++) c.set.clocks[i] = c.set.clocks[0];
+    }
+  }
   if (getNum(root, "brightness", 1, 100, d)) c.brightness = (uint8_t)d;   // never fully dark: a black screen looks broken
   if (json::member(root, "font", v)) {
     char id[16];

@@ -19,6 +19,20 @@ enum class Units : uint8_t { MetricKmh, MetricMph, MetricKnots, Imperial, Count 
 enum class TempUnit : uint8_t { C, F, Count };
 enum class WindUnit : uint8_t { Kmh, Mph, Knots, Count };
 enum class DistUnit : uint8_t { Km, Mi, Count };
+enum class Lang : uint8_t { PtBr, En, Es, Count };
+
+const char *langCode(Lang l);   // "pt-BR", "en", "es"
+
+constexpr int CLOCK_PAGES = 4;  // 0 radar, 1 weather, 2 board, 3 log
+struct ClockCfg {
+  bool enabled = true;
+  uint8_t size = 16;            // text height in px (10..40); legacy 1/2/3 map to 10/16/24
+  int16_t x = 180;              // horizontal centre pixel (0..359)
+  int16_t y = 312;              // top pixel y (0..359)
+  uint8_t style = 0;            // 0 backing box, 1 transparent, 2 text outline
+  uint32_t color = 0x8CFFBE;    // RGB24 text colour (matches COL_SWEEP)
+  uint32_t bg_color = 0x000E08; // RGB24 backing or outline colour (matches COL_CARD)
+};
 
 // Distances are in miles for Units::Imperial (or dist_unit == Mi when units_split) and km otherwise. Heights and speeds
 // are a switch of their own (Settings::metric), because flight levels and knots are what aircraft use whatever the country.
@@ -88,13 +102,9 @@ struct Settings {
   bool declutter = true;      // move labels so they do not sit on each other, on aircraft or on the tag box
   bool logos = true;          // airline logo in the tag box, when a logo source has been set
   bool map = true;            // map underlay, when one has been loaded
-  bool clock = true;          // the time of day on the scope, once the time is known
-  uint8_t clock_size = 16;    // text height in px (10..40); legacy 1/2/3 map to 10/16/24
-  int16_t clock_x = 180;      // horizontal centre pixel (0..359)
-  int16_t clock_y = 312;      // top pixel y (0..359)
-  uint8_t clock_style = 0;    // 0 backing box, 1 transparent, 2 text outline
-  uint32_t clock_color = 0x8CFFBE;     // RGB24 text colour (matches COL_SWEEP)
-  uint32_t clock_bg_color = 0x000E08;  // RGB24 backing or outline colour (matches COL_CARD)
+  bool card_avoid_clock = true;   // keep tag box and large card away from the radar clock when possible
+  Lang lang = Lang::PtBr;     // language for on-screen pages, cards, and notices (ASCII-safe for embedded fonts)
+  ClockCfg clocks[CLOCK_PAGES];   // independent clock settings for radar, weather, board, and log screens
   bool alerts = true;         // watch the whole world for an aircraft in distress (squawking 7700) and offer to go and look
   bool visitors = true;       // a notice when a military aircraft, or a type on the user's list, comes into view
   bool visitor_heli = false;  // ... and for helicopters too
@@ -110,6 +120,9 @@ struct Settings {
   uint8_t sweep_seconds = 4;                  // time for the sweep to go once round
   uint8_t sweep_glow = 100;                   // length of the green behind the sweep, per cent of the full one (shorter is faster)
 };
+
+inline const ClockCfg &clockFor(const Settings &s, int page) { return s.clocks[page >= 0 && page < CLOCK_PAGES ? page : 0]; }
+inline ClockCfg &clockFor(Settings &s, int page) { return s.clocks[page >= 0 && page < CLOCK_PAGES ? page : 0]; }
 
 // The on/off switches by name, for settings pages. The simulator and the device both serve these.
 struct Toggle { const char *name, *label; bool Settings::*field; };

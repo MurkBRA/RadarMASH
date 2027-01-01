@@ -628,8 +628,8 @@ TEST(drawing_only_what_changed_gives_the_same_picture) {
     on = was; run(4, 33);
   }
   CHECK(bad == 0);
-  for (int f = 0; f < FONT_COUNT; f++) { r->set.font = (uint8_t)f; r->clock_min = (int16_t)(600 + f); r->set.clock_size = (uint8_t)(10 + f * 7); r->set.clock_style = (uint8_t)(f % 3); run(8, 47); }
-  setFont(0); r->set.font = 0; r->set.clock_size = 16; r->set.clock_style = 0;
+  for (int f = 0; f < FONT_COUNT; f++) { r->set.font = (uint8_t)f; r->clock_min = (int16_t)(600 + f); r->set.clocks[0].size = (uint8_t)(10 + f * 7); r->set.clocks[0].style = (uint8_t)(f % 3); run(8, 47); }
+  setFont(0); r->set.font = 0; r->set.clocks[0].size = 16; r->set.clocks[0].style = 0;
   CHECK(bad == 0);
   r->logos = &logos; r->set.card = true; run(40, 33);
   for (int i = 0; i < LOGO_SIZE * LOGO_SIZE; i++) logo->px[i] ^= 0xFFFF;   // another logo in the same memory
@@ -664,7 +664,7 @@ TEST(tag_always_stays_inside_scope) {
     for (int i = 0; i < 8; i++) {
       auto r = blankRadar();
       r->set.sweep = false; r->set.rings = false; r->set.labels = false; r->set.trails = false;
-      r->set.clock = false; r->set.tag = true; r->set.tag_route = true; r->set.tag_type = true;
+      r->set.clocks[0].enabled = false; r->set.tag = true; r->set.tag_route = true; r->set.tag_type = true;
       r->set.tag_level = true; r->set.tag_speed = true; r->set.logos = with_logo != 0;
       if (with_logo) r->logos = &logos;
       r->range_km = 40;
@@ -693,4 +693,36 @@ TEST(tag_always_stays_inside_scope) {
       CHECK(outside_sel == 0);
     }
   }
+}
+
+TEST(tag_dodges_clock_when_card_avoid_clock_is_on) {
+  auto r = blankRadar();
+  r->set.sweep = false; r->set.rings = false; r->set.labels = false; r->set.trails = false;
+  r->set.tag = true; r->set.tag_route = true; r->set.tag_type = true; r->set.tag_level = true;
+  r->set.card_avoid_clock = true;
+  r->clock_min = 12 * 60 + 30;
+  r->set.clocks[0] = ClockCfg{true, 20, 230, 170, 0, 0x00FF88, 0x112233};
+  r->count = 1; r->selected = 0;
+  Aircraft &a = r->ac[0];
+  snprintf(a.hex, sizeof a.hex, "E48DEF");
+  snprintf(a.callsign, sizeof a.callsign, "GLO1234");
+  snprintf(a.origin, sizeof a.origin, "SBGR");
+  snprintf(a.dest, sizeof a.dest, "SBRJ");
+  snprintf(a.type, sizeof a.type, "B738");
+  a.alt_ft = 28000; a.track_deg = 90;
+  a.lat = r->home_lat; a.lon = r->home_lon;
+  Pixels px = renderWhole(*r);
+  const Color clk_fg = rgb(0x00, 0xFF, 0x88), sel_col = rgb(255, 240, 80);
+  // Clock text around (230, 170) stays visible and no tag border overlaps the clock region.
+  int clk_px = 0, tag_px = 0, overlap_px = 0;
+  for (int y = 0; y < SCREEN_H; y++)
+    for (int x = 0; x < SCREEN_W; x++) {
+      const Color col = px[(size_t)y * SCREEN_W + x];
+      if (col == clk_fg) clk_px++;
+      if (col == sel_col) {
+        tag_px++;
+        if (x >= 200 && x <= 260 && y >= 170 && y <= 194) overlap_px++;
+      }
+    }
+  CHECK(clk_px > 20 && tag_px > 40 && overlap_px == 0);
 }

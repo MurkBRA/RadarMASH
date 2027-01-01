@@ -65,6 +65,6 @@ bool parseWifiRequest(const char *text, size_t len, char ssid[33], char pass[65]
 size_t jsonEscape(const char *in, char *out, size_t out_size);
 
 static_assert(sizeof VISITOR_TYPES <= sizeof Config().visitor_types, "the default list must fit");
-constexpr size_t CONFIG_JSON_MAX = 3200;   // a buffer this big always fits configToJson
+constexpr size_t CONFIG_JSON_MAX = 4096;   // a buffer this big always fits configToJson
 
 }  // namespace rm
