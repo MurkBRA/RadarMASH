@@ -103,6 +103,8 @@ static void applyConfig() {
   tiles.verify_certs = live.verify_certs = logos.verify_certs = cfg.verify_certs;
   logos.url_template = cfg.logo_url;
   pages.units = cfg.units; pages.overhead_km = cfg.overhead_km;
+  pages.units_split = cfg.set.units_split; pages.temp_unit = cfg.set.temp_unit;
+  pages.wind_unit = cfg.set.wind_unit; pages.dist_unit = cfg.set.dist_unit;
   snprintf(pages.airport, sizeof pages.airport, "%s", cfg.board_airport);
   radar.pages = &pages;
   pages.wx_wanted = live.zone_wanted;

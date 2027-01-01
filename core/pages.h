@@ -75,6 +75,10 @@ struct PageData {
   Sightings seen;
   char airport[5] = "";       // the board's airport; empty: whichever is seen most
   Units units = Units::MetricKmh;
+  bool units_split = false;
+  TempUnit temp_unit = TempUnit::C;
+  WindUnit wind_unit = WindUnit::Kmh;
+  DistUnit dist_unit = DistUnit::Km;
   float overhead_km = 3;      // how close counts as "overhead" for the log
   int utc_offset_min = 0;     // for showing when things were seen
 };

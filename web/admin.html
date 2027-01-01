@@ -2,452 +2,1152 @@
 <html lang="pt-BR">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RadarMASH Console</title>
+<title>RadarMASH</title>
 <style>
   :root {
     color-scheme: dark;
     --bg: #07100f;
     --card: #0d1a19;
-    --card-2: #112220;
     --line: #203b37;
-    --line-soft: #172b28;
+    --line-soft: #172d29;
     --mint: #5fffd2;
-    --mint-strong: #2cd9a9;
-    --mint-dim: rgba(95, 255, 210, .12);
+    --mint-dim: rgba(95, 255, 210, .14);
     --text: #e8fff9;
     --muted: #88aaa2;
     --warn: #ffd65a;
-    --danger: #ff6b6b;
+    --danger: #ff7c7c;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: radial-gradient(circle at 18% -10%, #102a27 0%, var(--bg) 46%); color: var(--text); font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; min-height: 100vh; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 50% -20%, #173c36, #07100f 44%);
+    background-attachment: fixed;
+    font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--text);
+    min-height: 100vh;
+  }
   a { color: var(--mint); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  code { font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--card-2); border: 1px solid var(--line-soft); border-radius: 5px; padding: 1px 5px; word-break: break-all; color: var(--mint); }
-  [hidden] { display: none !important; }
+  code {
+    font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #071210;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1px 6px;
+    color: var(--mint);
+    white-space: nowrap;
+  }
+  code.url { white-space: normal; overflow-wrap: anywhere; }
+  pre.codeblock {
+    margin: 8px 0 0;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #050c0b;
+    color: #c9fff0;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 
-  .top {
-    position: sticky; top: 0; z-index: 30;
-    background: rgba(7, 16, 15, .86);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--line);
-  }
-  .top-in { max-width: 960px; margin: 0 auto; padding: 10px 14px 0; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .dot {
-    width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px;
-    background: var(--muted); box-shadow: 0 0 0 3px rgba(136, 170, 162, .15);
-    transition: background .25s, box-shadow .25s;
-  }
-  .dot.ok { background: var(--mint); box-shadow: 0 0 10px rgba(95, 255, 210, .65), 0 0 0 3px var(--mint-dim); }
-  .dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(255, 214, 90, .55); }
-  .dot.err { background: var(--danger); box-shadow: 0 0 8px rgba(255, 107, 107, .55); }
-  .brand h1 { font-size: 17px; margin: 0; letter-spacing: .3px; }
-  .brand .ver { font-size: 11px; color: var(--muted); background: var(--card-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
-  .chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .chip {
-    font-size: 11px; color: var(--muted); background: var(--card); border: 1px solid var(--line);
-    border-radius: 999px; padding: 2px 9px; white-space: nowrap;
-  }
-  .chip.live { color: var(--mint); border-color: rgba(95, 255, 210, .4); background: var(--mint-dim); }
-  .chip.warn { color: var(--warn); border-color: rgba(255, 214, 90, .4); background: rgba(255, 214, 90, .1); }
-  #saved {
-    font-size: 11px; font-weight: 600; color: #05201a; background: var(--mint);
-    border-radius: 999px; padding: 2px 9px; opacity: 0; transform: translateY(-2px);
-    transition: opacity .22s, transform .22s;
-  }
-  #saved.on { opacity: 1; transform: translateY(0); }
-  #status { margin: 5px 0 8px; font-size: 12px; color: var(--muted); min-height: 1.3em; }
+  main { max-width: 780px; margin: 0 auto; padding: 24px 16px 76px; }
 
-  nav.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 0; }
+  header { display: flex; align-items: center; gap: 13px; margin: 0 4px 18px; flex-wrap: wrap; }
+  .logo {
+    width: 48px; height: 48px; flex: 0 0 48px;
+    border: 1px solid var(--mint); border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--mint); background: rgba(16, 36, 33, .6);
+    box-shadow: 0 0 24px rgba(95, 255, 210, .2);
+  }
+  header h1 { font-size: 23px; margin: 0; letter-spacing: .04em; line-height: 1.15; }
+  header .sub { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+  .hstatus { margin-left: auto; text-align: right; font-size: 12px; color: var(--muted); }
+  .hstatus .line1 { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: var(--text); font-weight: 500; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+  .dot.on { background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+  .dot.err { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-weight: 600; letter-spacing: .03em;
+    padding: 2px 9px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); background: #0a1715;
+    white-space: nowrap;
+  }
+  .pill.sse { color: var(--mint); border-color: rgba(95, 255, 210, .45); background: var(--mint-dim); }
+  .pill.poll { color: var(--warn); border-color: rgba(255, 214, 90, .45); background: rgba(255, 214, 90, .09); }
+  .pill.auto { color: #b7d7ff; border-color: rgba(183, 215, 255, .4); background: rgba(183, 215, 255, .08); }
+  .pill.key { color: #d8b8ff; border-color: rgba(216, 184, 255, .4); background: rgba(216, 184, 255, .08); }
+
+  nav.tabs {
+    position: sticky; top: 10px; z-index: 30;
+    display: flex; gap: 3px; padding: 4px;
+    background: rgba(9, 20, 18, .92);
+    border: 1px solid var(--line); border-radius: 13px;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    margin-bottom: 14px; overflow-x: auto; scrollbar-width: none;
+  }
   nav.tabs::-webkit-scrollbar { display: none; }
   nav.tabs button {
-    appearance: none; border: 1px solid transparent; border-bottom: none;
-    background: transparent; color: var(--muted); font: inherit; font-weight: 500;
-    padding: 8px 13px; border-radius: 8px 8px 0 0; cursor: pointer; white-space: nowrap;
-    transition: color .15s, background .15s, border-color .15s;
+    flex: 1 0 auto; background: none; border: 0; color: var(--muted); outline: none;
+    font: inherit; font-weight: 600; padding: 9px 10px; border-radius: 9px;
+    cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
   }
-  nav.tabs button:hover { color: var(--text); background: rgba(255, 255, 255, .03); }
-  nav.tabs button.active {
-    color: var(--mint); background: var(--card); border-color: var(--line);
-    box-shadow: inset 0 2px 0 var(--mint);
-  }
+  nav.tabs button:focus-visible { box-shadow: inset 0 0 0 1px var(--mint); }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button.on { background: #18302c; color: var(--mint); box-shadow: inset 0 0 0 1px rgba(95, 255, 210, .18); }
 
-  main { max-width: 960px; margin: 0 auto; padding: 14px 14px 36px; }
-  .panel { display: none; gap: 12px; flex-direction: column; }
-  .panel.active { display: flex; }
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-  section.card {
-    background: linear-gradient(180deg, rgba(17, 34, 32, .55) 0%, var(--card) 100%);
-    border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
-  }
-  section.card h2 {
-    margin: 0 0 10px; font-size: 13px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: .7px; color: var(--mint); display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0; }
-  .row > span:first-child { flex: 0 0 11.2em; color: var(--muted); font-size: 13px; }
-  .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
-  small { color: var(--muted); font-size: 12px; }
+  .tab { display: none; }
+  .tab.on { display: block; }
 
-  input[type=text], input[type=number], input[type=time], select {
-    font: inherit; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; outline: none;
+  .card {
+    background: linear-gradient(145deg, #10201e, #0b1716);
+    border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px; margin: 12px 0;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, .32);
+  }
+  .card h2 {
+    font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--mint); margin: 0 0 16px;
+    display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap;
+  }
+  .card h2 .pill, .card h2 .h2-right { margin-left: auto; }
+  .card h3 { font-size: 13px; color: var(--text); margin: 16px 0 6px; letter-spacing: .02em; }
+  .divider { border: 0; border-top: 1px solid var(--line); margin: 16px 0 14px; }
+  .subhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+  .subhead strong { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--mint); }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .full { grid-column: 1 / -1; }
+  label.field { display: block; color: var(--muted); font-size: 12px; min-width: 0; }
+  .field-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .field-head b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  input[type=text], input[type=password], input[type=number], input[type=time], select {
+    box-sizing: border-box; min-width: 0; width: 100%; margin-top: 6px;
+    border: 1px solid #294641; background: #071210; color: var(--text);
+    padding: 10px 12px; border-radius: 9px; outline: none; font: inherit;
     transition: border-color .15s, box-shadow .15s;
   }
-  input[type=text]:focus, input[type=number]:focus, input[type=time]:focus, select:focus {
+  input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, input[type=time]:focus, select:focus {
     border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-dim);
   }
-  input[type=text] { flex: 1 1 16em; min-width: 0; }
-  input[type=number] { width: 6.5em; }
-  input[type=range] { flex: 1 1 10em; accent-color: var(--mint); }
-  input[type=checkbox] { accent-color: var(--mint); width: 15px; height: 15px; }
-  button {
-    font: inherit; color: var(--text); background: var(--card-2);
-    border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer;
-    transition: border-color .15s, background .15s, transform .05s;
-  }
-  button:hover:not(:disabled) { border-color: var(--mint); background: #14302c; }
-  button:active:not(:disabled) { transform: translateY(1px); }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  button.go { background: var(--mint); border-color: var(--mint); color: #05201a; font-weight: 600; }
-  button.go:hover:not(:disabled) { background: #7dffda; border-color: #7dffda; }
-  button.danger { border-color: rgba(255, 107, 107, .55); color: var(--danger); }
-  button.danger:hover:not(:disabled) { background: rgba(255, 107, 107, .12); border-color: var(--danger); }
+  input[type=range] { width: 100%; margin-top: 8px; padding: 0; accent-color: var(--mint); }
+  input:disabled { opacity: .45; }
 
-  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5em, 1fr)); gap: 7px 12px; margin-top: 8px; }
-  .checks label {
-    display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text);
-    background: rgba(7, 16, 15, .45); border: 1px solid var(--line-soft); border-radius: 8px; padding: 6px 9px; cursor: pointer;
-  }
-  .checks label:hover { border-color: var(--line); }
+  .inline { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; flex-wrap: wrap; }
+  .inline > input, .inline > select { margin-top: 0; flex: 1 1 140px; }
+  .inline > button { white-space: nowrap; }
+  .range-mix { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  .range-mix input[type=range] { margin-top: 0; flex: 1; }
+  .range-mix input[type=number] { margin-top: 0; width: 92px; flex: 0 0 92px; text-align: right; }
 
-  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
-  .stat { background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px; padding: 8px 10px; }
-  .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
-  .stat .v { font-size: 15px; font-weight: 600; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .presets button {
+    border: 1px solid #294641; background: #071210; color: var(--muted);
+    border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .presets button:hover { border-color: var(--mint); color: var(--text); }
+  .presets button.on { background: var(--mint-dim); border-color: var(--mint); color: var(--mint); font-weight: 600; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button.primary, button.secondary, button.danger {
+    font: inherit; border-radius: 10px; padding: 10px 15px; cursor: pointer;
+    transition: filter .15s, border-color .15s, background .15s;
+  }
+  button.primary { border: 0; background: var(--mint); color: #052019; font-weight: 700; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button.secondary { border: 1px solid #385c55; background: #10211e; color: var(--text); font-weight: 500; }
+  button.secondary:hover:not(:disabled) { border-color: var(--mint); background: #142c28; }
+  button.danger { border: 1px solid #9b4c4c; color: #ffb4b4; background: #2a1111; font-weight: 600; }
+  button.danger:hover:not(:disabled) { border-color: var(--danger); background: #381616; }
+  button.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Unified saved-item lists (ADS-B providers & background maps) */
+  .item-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .list-item {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 11px;
+    background: #071210; border: 1px solid var(--line-soft);
+    transition: border-color .15s, background .15s;
+  }
+  .list-item.active {
+    border-color: rgba(95, 255, 210, .55);
+    background: linear-gradient(145deg, rgba(20, 52, 46, .75), rgba(7, 18, 16, .95));
+  }
+  .item-meta { flex: 1 1 240px; min-width: 0; }
+  .item-name { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: var(--text); flex-wrap: wrap; }
+  .item-sub { font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }
+  .item-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .item-form {
+    margin-top: 10px; padding: 14px; border-radius: 12px;
+    background: #091715; border: 1px dashed rgba(95, 255, 210, .38);
+  }
+
+  /* Pill toggle switch */
+  .switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  label.sw {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 12px; background: #0a1514; border: 1px solid var(--line-soft);
+    border-radius: 10px; cursor: pointer; font-size: 13px; color: var(--text);
+    transition: border-color .15s, background .15s;
+  }
+  label.sw:hover { border-color: var(--line); background: #0e1c1a; }
+  label.sw > span { min-width: 0; }
+  label.sw .sw-box { position: relative; width: 42px; height: 24px; flex: 0 0 42px; display: inline-block; }
+  label.sw input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+  label.sw .sw-track {
+    position: absolute; inset: 0; border-radius: 999px;
+    background: #1a2d2a; border: 1px solid #2e4c47;
+    transition: background .18s, border-color .18s, box-shadow .18s;
+  }
+  label.sw .sw-track::before {
+    content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px;
+    border-radius: 50%; background: #9dbab3;
+    transition: transform .18s, background .18s;
+  }
+  label.sw input:checked + .sw-track {
+    background: rgba(95, 255, 210, .24); border-color: var(--mint);
+    box-shadow: 0 0 10px rgba(95, 255, 210, .22);
+  }
+  label.sw input:checked + .sw-track::before { transform: translateX(18px); background: var(--mint); }
+  label.sw input:focus-visible + .sw-track { outline: 2px solid var(--mint); outline-offset: 2px; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 9px; margin-top: 12px; }
+  .stats.s3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats.s4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat { background: #071210; border: 1px solid var(--line-soft); border-radius: 10px; padding: 9px 11px; }
+  .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .stat .v { font-size: 16px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; color: var(--text); }
   .stat .v.mint { color: var(--mint); }
   .stat .v.warn { color: var(--warn); }
 
-  .badge {
-    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600;
-    padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--bg);
-  }
-  .badge.sse { color: var(--mint); border-color: rgba(95, 255, 210, .45); background: var(--mint-dim); }
-  .badge.poll { color: var(--warn); border-color: rgba(255, 214, 90, .4); background: rgba(255, 214, 90, .09); }
-
+  .note { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 8px 0 0; }
   .alert-box {
     border: 1px solid rgba(255, 214, 90, .45); background: rgba(255, 214, 90, .08);
-    border-radius: 10px; padding: 10px 12px; color: var(--warn); font-size: 13px;
+    border-radius: 12px; padding: 12px 14px; color: var(--warn); font-size: 13px; margin-bottom: 12px;
   }
 
+  /* Map picker */
   #pick {
-    position: relative; height: 290px; margin: 10px 0 6px; border: 1px solid var(--line);
-    border-radius: 10px; overflow: hidden; background: #0f2523;
-    touch-action: none; cursor: grab; user-select: none;
+    position: relative; height: 290px; margin: 12px 0 6px;
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    background: #0d2321; touch-action: none; cursor: grab; user-select: none;
   }
   #pick.drag { cursor: grabbing; }
-  #pick img { position: absolute; width: 256px; height: 256px; pointer-events: none; filter: brightness(.85) contrast(1.05); }
+  #pick img { position: absolute; width: 256px; height: 256px; pointer-events: none; filter: brightness(.84) contrast(1.06); }
   #pick .ring {
     position: absolute; left: 50%; top: 50%; border: 2px solid var(--mint); border-radius: 50%;
     background: rgba(95, 255, 210, .09); transform: translate(-50%, -50%); pointer-events: none;
   }
   #pick .cross {
     position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none;
-    background: linear-gradient(var(--danger), var(--danger)) center/2px 100% no-repeat, linear-gradient(var(--danger), var(--danger)) center/100% 2px no-repeat;
+    background: linear-gradient(#ff5c5c, #ff5c5c) center/2px 100% no-repeat, linear-gradient(#ff5c5c, #ff5c5c) center/100% 2px no-repeat;
   }
-  #pick .zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
-  #pick .zoom button { width: 32px; height: 32px; padding: 0; background: rgba(7, 16, 15, .86); color: var(--mint); border-color: var(--line); }
-  #pick .credit { position: absolute; right: 0; bottom: 0; padding: 2px 6px; font-size: 11px; background: rgba(7, 16, 15, .75); color: var(--muted); }
+  #pick .zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 5px; }
+  #pick .zoom button {
+    width: 34px; height: 34px; border-radius: 9px; padding: 0; font-size: 18px;
+    background: rgba(7, 16, 15, .88); color: var(--mint); border: 1px solid var(--line); cursor: pointer;
+  }
+  #pick .credit {
+    position: absolute; right: 0; bottom: 0; padding: 2px 7px; font-size: 11px;
+    background: rgba(7, 16, 15, .78); color: var(--muted);
+  }
   #pick .credit a { color: var(--text); }
 
+  /* API & Help tables / FAQ */
+  .tbl-wrap { overflow-x: auto; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: anywhere; }
+  td code { white-space: normal; overflow-wrap: anywhere; }
+  th { color: var(--mint); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; border-bottom-color: var(--line); }
+  td.m { font-weight: 700; white-space: nowrap; color: var(--warn); }
+  td.m.get { color: var(--mint); }
+  td.auth { white-space: nowrap; color: var(--muted); }
+  .help-list { margin: 0; padding-left: 20px; color: var(--muted); line-height: 1.75; }
+  .help-list strong, .faq strong { color: var(--text); }
+  .faq { padding: 13px 0; border-top: 1px solid var(--line); color: var(--muted); line-height: 1.6; }
+  .faq:first-of-type { border-top: 0; padding-top: 0; }
+  .faq p { margin: 5px 0 0; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(10px);
+    background: #142c28; border: 1px solid var(--mint); color: var(--text);
+    padding: 9px 18px; border-radius: 999px; font-weight: 600; font-size: 13px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s; z-index: 60;
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
   @media (max-width: 600px) {
-    .row > span:first-child { flex: 1 1 100%; }
-    input[type=text], select { width: 100%; }
+    .grid, .grid-3, .switches { grid-template-columns: 1fr; }
+    .stats.s3, .stats.s4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .full { grid-column: auto; }
+    .hstatus { margin-left: 0; width: 100%; text-align: left; }
+    .hstatus .line1 { justify-content: flex-start; }
   }
 </style>
 
-<header class="top">
-  <div class="top-in">
-    <div class="head">
-      <div class="brand">
-        <span class="dot" id="dot"></span>
-        <h1>RadarMASH</h1>
-        <span class="ver" id="hdrver">—</span>
-      </div>
-      <div class="chips">
-        <span class="chip" id="modechip">conectando…</span>
-        <span class="chip" id="ipchip">—</span>
-        <span id="saved">salvo</span>
-      </div>
-    </div>
-    <p id="status">Conectando ao radar…</p>
-    <nav class="tabs" role="tablist">
-      <button type="button" class="active" data-tab="radar">Radar</button>
-      <button type="button" data-tab="screen">Tela</button>
-      <button type="button" data-tab="pages">Páginas &amp; Mapa</button>
-      <button type="button" data-tab="net">Rede &amp; Controle</button>
-      <button type="button" data-tab="sys">Sistema</button>
-    </nav>
-  </div>
-</header>
-
 <main>
-  <!-- ==================== TAB: RADAR ==================== -->
-  <div class="panel active" id="tab-radar">
-    <div class="grid-2">
-      <section class="card">
-        <h2>Fonte ADS-B <span class="badge" id="feedbadge">—</span></h2>
-        <div class="row">
-          <span>Modo</span>
-          <select data-k="live" data-bool>
-            <option value="false">Tráfego demo</option>
-            <option value="true">Ao vivo (real)</option>
-          </select>
-        </div>
-        <div class="row">
-          <span>Provedor</span>
-          <select id="feedpreset">
-            <option value="fi">adsb.fi (público HTTPS)</option>
-            <option value="lol">adsb.lol (público HTTPS)</option>
-            <option value="proxy_sse">Proxy Local SSE (tempo real)</option>
-            <option value="proxy_http">Proxy Local HTTP (/v2/point)</option>
-            <option value="custom">Personalizado</option>
-          </select>
-        </div>
-        <div class="row">
-          <span>URL da fonte</span>
-          <input type="text" id="feedurl" maxlength="127" spellcheck="false" placeholder="http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}">
-          <button type="button" id="feedsave">Aplicar</button>
-        </div>
-        <p class="hint" id="feedhint">Use <code>{lat}</code>, <code>{lon}</code> e <code>{nm}</code>. URLs <code>http://.../stream/...</code> ativam SSE em tempo real com fallback automático para HTTP.</p>
-        <div class="row">
-          <span>Atualizar a cada</span>
-          <input type="number" min="1" max="300" data-k="refresh_s">
-          <small>segundos (mín. 1 s)</small>
-        </div>
-        <div class="row">
-          <span>Máx. aeronaves</span>
-          <input type="number" min="1" max="64" data-k="max_aircraft">
-          <small>mais próximas primeiro</small>
-        </div>
-        <div class="row">
-          <span>No solo</span>
-          <label><input type="checkbox" data-k="include_ground"> incluir aeronaves em solo</label>
-        </div>
-      </section>
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="13" cy="13" r="10" stroke-opacity=".45"/>
+        <circle cx="13" cy="13" r="5.5" stroke-opacity=".55"/>
+        <path d="M13 13 L20.2 6.2" stroke-linecap="round"/>
+        <circle cx="13" cy="13" r="1.5" fill="currentColor" stroke="none"/>
+        <circle cx="18" cy="15.5" r="1.4" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+    <div>
+      <h1>RadarMASH</h1>
+      <p class="sub"><span id="hdrhost">—</span> · <span id="hdrver">conectando…</span></p>
+    </div>
+    <div class="hstatus">
+      <div class="line1"><span class="dot" id="dot"></span><span id="hdrsummary">Conectando…</span></div>
+      <div style="margin-top:4px"><span class="pill" id="modepill">AGUARDANDO</span></div>
+    </div>
+  </header>
 
-      <section class="card">
-        <h2>Alcance &amp; Ações</h2>
-        <div class="row">
-          <span>Alcance</span>
-          <select data-k="range_km" data-num>
-            <option value="10">10 km</option>
-            <option value="20">20 km</option>
-            <option value="40">40 km</option>
-            <option value="80">80 km</option>
-            <option value="160">160 km</option>
+  <nav class="tabs" role="tablist">
+    <button type="button" class="on" data-tab="radar">Radar</button>
+    <button type="button" data-tab="screen">Tela</button>
+    <button type="button" data-tab="pages">Páginas</button>
+    <button type="button" data-tab="api">API</button>
+    <button type="button" data-tab="system">Sistema</button>
+    <button type="button" data-tab="help">Ajuda</button>
+  </nav>
+
+  <!-- ==================== TAB: RADAR ==================== -->
+  <section class="tab on" id="tab-radar">
+    <div class="card">
+      <h2>Fonte de Dados ADS-B <span class="pill" id="feedbadge">—</span></h2>
+      <div class="grid">
+        <label class="field">Modo de operação
+          <select data-k="live" data-bool>
+            <option value="false">Tráfego de demonstração</option>
+            <option value="true">Ao vivo (aeronaves reais)</option>
           </select>
+        </label>
+        <label class="field">Atualizar a cada (segundos, mín. 1)
+          <input type="number" min="1" max="300" data-k="refresh_s">
+        </label>
+        <label class="field">Máx. aeronaves na tela (1–64, mais próximas)
+          <input type="number" min="1" max="64" data-k="max_aircraft">
+        </label>
+        <div style="display:flex;align-items:flex-end">
+          <label class="sw" style="width:100%">
+            <span>Incluir em solo</span>
+            <span class="sw-box"><input type="checkbox" data-k="include_ground"><span class="sw-track"></span></span>
+          </label>
         </div>
-        <div class="row-actions">
-          <button type="button" data-post="/api/press">Próxima aeronave</button>
-          <button type="button" data-post="/api/hold">Próximo alcance</button>
-          <button type="button" data-do="page=radar">Voltar ao Radar</button>
+      </div>
+
+      <div class="stats s3">
+        <div class="stat"><div class="k">Aeronaves</div><div class="v mint" id="st-ac">—</div></div>
+        <div class="stat"><div class="k">Último dado</div><div class="v" id="st-age">—</div></div>
+        <div class="stat"><div class="k">Transporte</div><div class="v" id="st-mode">—</div></div>
+        <div class="stat"><div class="k">Eventos SSE</div><div class="v" id="st-ev">—</div></div>
+        <div class="stat"><div class="k">Quadros/s</div><div class="v" id="st-fps">—</div></div>
+        <div class="stat"><div class="k">Erros da fonte</div><div class="v" id="st-err">—</div></div>
+      </div>
+      <p class="note" id="failhint"></p>
+
+      <hr class="divider">
+      <div class="subhead">
+        <strong>Provedores (fonte única)</strong>
+        <button type="button" class="secondary sm" id="provadd">+ Adicionar provedor</button>
+      </div>
+      <p class="note" style="margin-top:0">Clique em <strong>Ativar</strong> para usar um provedor ou em <strong>Editar</strong> para alterar URL, protocolo (<code>HTTP</code> ou <code>SSE</code>) ou token de API. Tokens são gravados apenas na memória protegida do radar (nunca neste navegador).</p>
+      <div class="item-list" id="provlist"></div>
+
+      <div class="item-form" id="provform" hidden>
+        <div class="grid">
+          <label class="field">Nome da fonte
+            <input type="text" id="provname" maxlength="40" placeholder="Ex.: FlyItalyADSB ou Meu Proxy">
+          </label>
+          <label class="field">Protocolo
+            <select id="provproto">
+              <option value="http">HTTP — Consulta periódica (JSON)</option>
+              <option value="sse">SSE — Tempo real (http:// local)</option>
+              <option value="auto">Automático (detecta /stream)</option>
+            </select>
+          </label>
+          <label class="field full">Endereço URL (use <code>{lat}</code>, <code>{lon}</code>, <code>{nm}</code> e opcional <code>{key}</code>)
+            <input type="text" id="provurl" maxlength="127" spellcheck="false" placeholder="https://api.exemplo.com/v2/point/{lat}/{lon}/{nm}">
+          </label>
+          <label class="field">Autenticação / Token
+            <select id="provauth">
+              <option value="none">Sem token</option>
+              <option value="x-api-key">Header X-Api-Key (FlyItaly, airplanes.live)</option>
+              <option value="bearer">Header Authorization: Bearer</option>
+              <option value="api-auth">Header api-auth (ADSBExchange direto)</option>
+              <option value="rapidapi">Header X-RapidAPI-Key (RapidAPI)</option>
+              <option value="query">Parâmetro na URL ({key})</option>
+            </select>
+          </label>
+          <label class="field">Token / Chave da API (opcional)
+            <input type="password" id="provkey" maxlength="96" autocomplete="off" spellcheck="false" placeholder="enviado direto ao radar">
+          </label>
         </div>
-        <div class="stats" style="margin-top:12px">
-          <div class="stat"><div class="k">Aeronaves</div><div class="v mint" id="st-ac">—</div></div>
-          <div class="stat"><div class="k">Último dado</div><div class="v" id="st-age">—</div></div>
-          <div class="stat"><div class="k">Transporte</div><div class="v" id="st-mode">—</div></div>
-          <div class="stat"><div class="k">FPS</div><div class="v" id="st-fps">—</div></div>
-          <div class="stat"><div class="k">Eventos SSE</div><div class="v" id="st-ev">—</div></div>
-          <div class="stat"><div class="k">Erros feed</div><div class="v" id="st-err">—</div></div>
+        <p class="note" id="provmsg"></p>
+        <div class="btn-row">
+          <button type="button" class="primary sm" id="provsave">Salvar provedor</button>
+          <button type="button" class="primary sm" id="provsaveuse">Salvar e ativar</button>
+          <button type="button" class="danger sm" id="provclearkey" hidden>Remover token</button>
+          <button type="button" class="secondary sm" id="provcancel">Cancelar</button>
         </div>
-        <p class="hint" id="failhint"></p>
-      </section>
+      </div>
     </div>
 
-    <section class="card">
-      <h2>Posição do Radar</h2>
-      <div class="row">
-        <span>Coordenadas</span>
-        <input type="number" step="0.0001" placeholder="latitude" id="lat">
-        <input type="number" step="0.0001" placeholder="longitude" id="lon">
-        <button type="button" class="go" id="sethome">Salvar posição</button>
-        <button type="button" id="here">Usar localização do navegador</button>
+    <div class="card">
+      <h2>Alcance &amp; Ações rápidas</h2>
+      <label class="field">
+        <span class="field-head"><span>Alcance do radar (qualquer valor de 5 a 400 km)</span><b id="rangelbl">40 km</b></span>
+        <div class="range-mix">
+          <input type="range" min="5" max="400" step="1" id="rangeslider">
+          <input type="number" min="5" max="400" step="1" id="rangenum" data-k="range_km">
+        </div>
+      </label>
+      <div class="presets" id="rangepresets">
+        <button type="button" data-range="10">10 km</button>
+        <button type="button" data-range="20">20 km</button>
+        <button type="button" data-range="40">40 km</button>
+        <button type="button" data-range="80">80 km</button>
+        <button type="button" data-range="160">160 km</button>
+        <button type="button" data-range="250">250 km</button>
+        <button type="button" data-range="400">400 km</button>
+      </div>
+      <p class="note">O firmware aceita qualquer alcance entre 5 e 400 km (400 km ≈ 216 nm, perto do limite de 250 nm das redes ADS-B). Os passos fixos <code>10/20/40/80/160</code> valem apenas para o botão físico e para o alcance automático.</p>
+      <div class="btn-row">
+        <button type="button" class="secondary" data-post="/api/press">Próxima aeronave</button>
+        <button type="button" class="secondary" data-post="/api/hold">Próximo alcance (botão)</button>
+        <button type="button" class="secondary" data-do="page=radar">Voltar ao Radar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Sua Posição</h2>
+      <div class="grid">
+        <label class="field">Latitude (-90 a 90)
+          <input type="number" step="0.00001" placeholder="-16.61938" id="lat">
+        </label>
+        <label class="field">Longitude (-180 a 180)
+          <input type="number" step="0.00001" placeholder="-49.23851" id="lon">
+        </label>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="primary" id="sethome">Salvar posição e ativar ao vivo</button>
+        <button type="button" class="secondary" id="here">Usar localização do navegador</button>
+        <button type="button" class="secondary" id="clearhome">Limpar posição (demonstração)</button>
       </div>
       <div id="pick">
         <div class="ring"></div>
         <div class="cross"></div>
-        <div class="zoom"><button type="button" id="zin">+</button><button type="button" id="zout">&minus;</button></div>
+        <div class="zoom"><button type="button" id="zin" aria-label="Aumentar zoom">+</button><button type="button" id="zout" aria-label="Diminuir zoom">&minus;</button></div>
         <div class="credit">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
       </div>
-      <p class="hint">Arraste o mapa para alinhar a mira vermelha à posição do radar e clique em <strong>Salvar posição</strong>. O círculo mostra a área coberta no alcance atual.</p>
-      <p class="hint" id="homehint"></p>
-    </section>
-  </div>
+      <p class="note">Arraste o mapa para posicionar a mira vermelha sobre o radar e clique em <strong>Salvar posição</strong>. O círculo verde representa o alcance atual.</p>
+      <p class="note" id="homehint"></p>
+    </div>
+  </section>
 
   <!-- ==================== TAB: TELA ==================== -->
-  <div class="panel" id="tab-screen">
-    <section class="card">
+  <section class="tab" id="tab-screen">
+    <div class="card">
       <h2>Visor &amp; Horário</h2>
-      <div class="row"><span>Brilho</span><input type="range" min="1" max="100" data-k="brightness"><small data-show="brightness"></small></div>
-      <div class="row"><span>Fonte</span><select data-k="font" id="font"></select></div>
-      <div class="row"><span>Velocidade do sweep</span><input type="range" min="2" max="30" data-k="sweep_seconds"><small data-secs="sweep_seconds"></small></div>
-      <div class="row"><span>Brilho do sweep</span><select data-k="sweep_glow" data-num><option value="100">Completo</option><option value="50">Metade</option><option value="25">Um quarto</option><option value="0">Nenhum</option></select><small>menor é mais rápido</small></div>
-      <div class="row">
-        <span>Fuso horário</span>
-        <select data-k="utc_auto" data-bool><option value="true">automático pela posição</option><option value="false">definir manualmente</option></select>
-        <select data-k="utc_offset_min" data-num id="utcoff"></select>
+      <div class="grid">
+        <label class="field">
+          <span class="field-head"><span>Brilho do visor</span><b data-show="brightness">—</b></span>
+          <input type="range" min="1" max="100" data-k="brightness">
+        </label>
+        <label class="field">Fonte tipográfica
+          <select data-k="font" id="font"></select>
+        </label>
+        <label class="field">
+          <span class="field-head"><span>Velocidade da varredura</span><b data-secs="sweep_seconds">—</b></span>
+          <input type="range" min="2" max="30" data-k="sweep_seconds">
+        </label>
+        <label class="field">
+          <span class="field-head"><span>Cauda da varredura</span><b data-show="sweep_glow">—</b></span>
+          <input type="range" min="0" max="100" step="5" data-k="sweep_glow">
+          <div class="presets">
+            <button type="button" data-glow="0">0%</button>
+            <button type="button" data-glow="25">25%</button>
+            <button type="button" data-glow="50">50%</button>
+            <button type="button" data-glow="100">100%</button>
+          </div>
+          <p class="note">Cauda menor desenha menos pixels e aumenta a fluidez da tela.</p>
+        </label>
+        <label class="field">Fuso horário do relógio
+          <select data-k="utc_auto" data-bool>
+            <option value="true">Automático pela posição</option>
+            <option value="false">Definir manualmente</option>
+          </select>
+        </label>
+        <label class="field" id="utcoffwrap">Deslocamento UTC manual
+          <select data-k="utc_offset_min" data-num id="utcoff"></select>
+        </label>
+        <label class="field">Modo noturno
+          <select data-k="night" data-num>
+            <option value="0">Nunca</option>
+            <option value="1">Do pôr ao nascer do sol</option>
+            <option value="2">Entre horários fixos</option>
+          </select>
+        </label>
+        <label class="field" id="nightrow">
+          <span class="field-head"><span>Brilho noturno</span><b data-show="night_brightness">—</b></span>
+          <input type="range" min="1" max="100" data-k="night_brightness">
+        </label>
+        <div class="field full" id="nighttimes">
+          Horários do modo noturno
+          <div class="inline">
+            <input type="time" data-time="night_start_min" aria-label="Início noturno">
+            <span style="align-self:center;color:var(--muted)">até</span>
+            <input type="time" data-time="night_end_min" aria-label="Fim noturno">
+          </div>
+        </div>
       </div>
-      <div class="row">
-        <span>Modo noturno</span>
-        <select data-k="night" data-num><option value="0">nunca</option><option value="1">do pôr ao nascer do sol</option><option value="2">entre horários fixos</option></select>
-        <span id="nighttimes"><input type="time" data-time="night_start_min"> até <input type="time" data-time="night_end_min"></span>
-      </div>
-      <div class="row" id="nightrow"><span>Brilho noturno</span><input type="range" min="1" max="100" data-k="night_brightness"><small data-show="night_brightness"></small></div>
-    </section>
+    </div>
 
-    <section class="card">
+    <div class="card">
       <h2>Camadas &amp; Etiquetas</h2>
-      <div class="checks" id="toggles"></div>
-    </section>
-  </div>
+      <div class="switches" id="toggles"></div>
+    </div>
+  </section>
 
-  <!-- ==================== TAB: PÁGINAS & MAPA ==================== -->
-  <div class="panel" id="tab-pages">
-    <section class="card">
-      <h2>Páginas</h2>
-      <div class="row">
-        <span>Exibir agora</span>
-        <button type="button" data-do="page=radar">Radar</button>
-        <button type="button" data-do="page=weather">Clima</button>
-        <button type="button" data-do="page=board">Painel aeroporto</button>
-        <button type="button" data-do="page=log">Registro</button>
-        <small id="pagenow"></small>
+  <!-- ==================== TAB: PÁGINAS ==================== -->
+  <section class="tab" id="tab-pages">
+    <div class="card">
+      <h2>Páginas &amp; Unidades</h2>
+      <div class="btn-row" style="margin-top:0;margin-bottom:14px">
+        <button type="button" class="secondary" data-do="page=radar">Radar</button>
+        <button type="button" class="secondary" data-do="page=weather">Clima</button>
+        <button type="button" class="secondary" data-do="page=board">Painel do aeroporto</button>
+        <button type="button" class="secondary" data-do="page=log">Registro</button>
+        <span class="note" id="pagenow" style="margin:0 0 0 auto"></span>
       </div>
-      <p class="hint">No aparelho: clique duplo rápido avança de página; clique simples volta ao radar; segurar altera o alcance.</p>
-      <div class="row"><span>Trocar página a cada</span><input type="number" min="0" max="3600" data-k="page_cycle_s"><small>segundos (0: manual)</small></div>
-      <div class="row"><span>Unidades</span><select data-k="units" data-num><option value="0">°C, km/h, km</option><option value="1">°C, mph, km</option><option value="2">°C, nós, km</option><option value="3">°F, mph, milhas</option></select></div>
-      <div class="row"><span>Aeroporto do painel</span><input type="text" data-k="board_airport" maxlength="4" spellcheck="false" placeholder="mais movimentado" style="flex:0 0 11em"><small>código exibido nas rotas (ex.: GYN, GRU)</small></div>
-      <div class="row"><span>Raio sobrevoo</span><input type="number" min="0.5" max="50" step="0.5" data-k="overhead_km"><small>km ou mais próximo</small></div>
-      <div class="row"><span>Alertar tipos</span><input type="text" data-k="visitor_types" maxlength="95" spellcheck="false"></div>
-      <p class="hint">Códigos ICAO separados por vírgula. Aeronaves militares sempre geram aviso.</p>
-      <div class="row"><span>Logos das cias.</span><input type="text" data-k="logo_url" spellcheck="false" placeholder="nenhum"></div>
-      <p class="hint">Template com <code>{icao}</code> para o código de 3 letras da companhia aérea. Deixe vazio para desativar.</p>
-    </section>
+      <div class="grid-3" style="margin-bottom:14px">
+        <label class="field">Temperatura
+          <select data-k="temp_unit" data-num>
+            <option value="0">Celsius (°C)</option>
+            <option value="1">Fahrenheit (°F)</option>
+          </select>
+        </label>
+        <label class="field">Velocidade do vento
+          <select data-k="wind_unit" data-num>
+            <option value="0">km/h</option>
+            <option value="1">mph</option>
+            <option value="2">nós (kt)</option>
+          </select>
+        </label>
+        <label class="field">Distância
+          <select data-k="dist_unit" data-num>
+            <option value="0">Quilômetros (km)</option>
+            <option value="1">Milhas (mi)</option>
+          </select>
+        </label>
+      </div>
+      <p class="note" style="margin:-6px 0 14px">Cada unidade pode ser combinada livremente na página de clima, no registro de sobrevoo e no alcance exibido no radar. Altitudes e velocidades das aeronaves continuam controladas pela chave <strong>Metros e km/h</strong> na aba <strong>Tela</strong>.</p>
+      <div class="grid">
+        <label class="field">Alternar página automaticamente (s, 0 = manual)
+          <input type="number" min="0" max="3600" data-k="page_cycle_s">
+        </label>
+        <label class="field">Raio "sobrevoando" (km)
+          <input type="number" min="0.5" max="50" step="0.5" data-k="overhead_km">
+        </label>
+        <label class="field full">Aeroporto do painel (ex.: GYN, GRU)
+          <input type="text" data-k="board_airport" maxlength="4" spellcheck="false" placeholder="deixe vazio para o mais movimentado visto">
+        </label>
+        <label class="field full">Tipos que geram aviso (códigos ICAO separados por vírgula)
+          <input type="text" data-k="visitor_types" maxlength="95" spellcheck="false">
+          <p class="note">Aeronaves militares sempre geram aviso. Helicópteros dependem da chave correspondente na aba <strong>Tela</strong>.</p>
+        </label>
+        <label class="field full">URL dos logotipos de companhias aéreas
+          <input type="text" data-k="logo_url" maxlength="127" spellcheck="false" placeholder="vazio = desativado">
+          <p class="note">Use <code>{icao}</code> para o código de 3 letras (ex.: <code>https://exemplo.org/logos/{icao}.png</code>). Deixe vazio para desativar.</p>
+        </label>
+      </div>
+    </div>
 
-    <section class="card">
+    <div class="card">
       <h2>Mapa de Fundo</h2>
-      <div class="row"><span>Estilo</span><select data-k="map_style" data-num><option value="0">Original da fonte</option><option value="1">Escuro</option><option value="2">Verde radar</option></select></div>
-      <div class="row"><span>Brilho do mapa</span><input type="range" min="0" max="100" data-k="map_brightness"><small data-show="map_brightness"></small></div>
-      <div class="row"><span>Detalhe</span><select data-k="map_detail" data-num><option value="0">Normal</option><option value="1">Mais nítido (textos menores, carrega mais devagar)</option></select></div>
-      <div class="row"><span>Fonte dos tiles</span><input type="text" data-k="map_url" spellcheck="false"></div>
-      <div class="row"><span>Crédito exibido</span><input type="text" data-k="map_credit" maxlength="27"></div>
-      <p class="hint">URL contendo <code>{z}</code>, <code>{x}</code> e <code>{y}</code>. OpenStreetMap não exige chave (mantenha o crédito visível).</p>
-    </section>
-  </div>
-
-  <!-- ==================== TAB: REDE & CONTROLE ==================== -->
-  <div class="panel" id="tab-net">
-    <section class="card">
-      <h2>Wi-Fi</h2>
-      <div class="row"><span>Rede atual</span><span id="net">—</span><a href="/wifi"><button type="button">Configurar Wi-Fi</button></a></div>
-      <p class="hint">A troca de rede abre a página dedicada do RadarMASH com busca de redes e fallback automático.</p>
-    </section>
-
-    <section class="card">
-      <h2>Chave de Controle &amp; Automação</h2>
-      <div class="row">
-        <span>Chave opcional</span>
-        <input type="text" id="keynew" maxlength="24" spellcheck="false" autocomplete="off" placeholder="letras, dígitos, - _ ." style="flex:0 1 16em">
-        <button type="button" id="keyset">Definir</button>
-        <button type="button" class="danger" id="keyclear">Remover</button>
+      <div class="grid">
+        <label class="field">Estilo de cor
+          <select data-k="map_style" data-num>
+            <option value="0">Original da fonte</option>
+            <option value="1">Escuro</option>
+            <option value="2">Verde radar</option>
+          </select>
+        </label>
+        <label class="field">Detalhe dos blocos
+          <select data-k="map_detail" data-num>
+            <option value="0">Normal</option>
+            <option value="1">Mais nítido (textos menores, mais lento)</option>
+          </select>
+        </label>
+        <label class="field full">
+          <span class="field-head"><span>Brilho do mapa</span><b data-show="map_brightness">—</b></span>
+          <input type="range" min="0" max="100" data-k="map_brightness">
+        </label>
       </div>
-      <p class="hint" id="keystate"></p>
-      <p class="hint">Se esquecer a chave, pressione o botão físico do radar 5 vezes rápidas para removê-la. Para automações (Home Assistant, Node-RED, Stream Deck), use: <code id="doex"></code></p>
-      <p class="hint">Parâmetros suportados em <code>/api/do</code>: <code>page</code> (radar, weather, board, log, next), <code>press</code> (short, double, long), <code>range</code>, <code>brightness</code>, <code>alert</code> (look, home, test), <code>select</code> (callsign) e qualquer switch de <a href="/api/settings">/api/settings</a> com <code>on</code>, <code>off</code> ou <code>toggle</code>.</p>
-    </section>
-  </div>
+
+      <hr class="divider">
+      <div class="subhead">
+        <strong>Mapas Salvos (blocos PNG 256×256)</strong>
+        <button type="button" class="secondary sm" id="mapadd">+ Adicionar mapa</button>
+      </div>
+      <p class="note" style="margin-top:0">Mesmos provedores com chave do Radar 360 oficial (Stadia, Geoapify, MapTiler) mais opções gratuitas sem chave (OpenStreetMap e CARTO Dark Matter). O token fica protegido apenas na memória do aparelho. <em>Nota: o OpenFreeMap público usa vetores <code>.pbf</code> e não é compatível com o decodificador PNG do RadarMASH.</em></p>
+      <div class="item-list" id="maplist"></div>
+
+      <div class="item-form" id="mapform" hidden>
+        <div class="grid">
+          <label class="field">Nome do mapa
+            <input type="text" id="mapname" maxlength="40" placeholder="Ex.: Stadia Escuro">
+          </label>
+          <label class="field">Crédito exibido (máx. 27 caracteres)
+            <input type="text" id="mapcredit" maxlength="27" placeholder="(c) OpenStreetMap">
+          </label>
+          <label class="field full">URL dos blocos PNG (<code>{z}</code>, <code>{x}</code>, <code>{y}</code> e opcional <code>{key}</code>)
+            <input type="text" id="mapurl" maxlength="127" spellcheck="false" placeholder="https://tile.openstreetmap.org/{z}/{x}/{y}.png">
+          </label>
+          <label class="field full">Token / Chave da API (opcional — substitui <code>{key}</code> no radar)
+            <input type="password" id="mapkey" maxlength="96" autocomplete="off" spellcheck="false" placeholder="deixe em branco para manter o token salvo ou se não exigir">
+          </label>
+        </div>
+        <p class="note" id="mapmsg"></p>
+        <div class="btn-row">
+          <button type="button" class="primary sm" id="mapsave">Salvar mapa</button>
+          <button type="button" class="primary sm" id="mapsaveuse">Salvar e ativar</button>
+          <button type="button" class="danger sm" id="mapclearkey" hidden>Remover token</button>
+          <button type="button" class="secondary sm" id="mapcancel">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB: API ==================== -->
+  <section class="tab" id="tab-api">
+    <div class="card">
+      <h2>Autenticação &amp; Testador <code>/api/do</code></h2>
+      <p class="note" style="margin-top:0">Base atual: <code class="url" id="apibase">—</code> · Chave: <b id="apiauthstate">desativada</b></p>
+      <p class="note">Quando uma chave de controle é definida na aba <strong>Sistema</strong>, envie-a no cabeçalho <code>X-Key: &lt;chave&gt;</code> ou na URL como <code>?key=&lt;chave&gt;</code>.</p>
+      <div class="grid" style="margin-top:12px">
+        <label class="field">Parâmetro
+          <select id="apiparam">
+            <option value="page">page (radar | weather | board | log | next)</option>
+            <option value="range">range (5–400 ou next)</option>
+            <option value="brightness">brightness (1–100)</option>
+            <option value="temp_unit">temp_unit (0=°C | 1=°F)</option>
+            <option value="wind_unit">wind_unit (0=km/h | 1=mph | 2=nós)</option>
+            <option value="dist_unit">dist_unit (0=km | 1=mi)</option>
+            <option value="press">press (short | double | long)</option>
+            <option value="alert">alert (look | home | test)</option>
+            <option value="select">select (indicativo)</option>
+            <option value="refresh_s">refresh_s (1–300)</option>
+            <option value="sweep">sweep (on | off | toggle)</option>
+            <option value="map">map (on | off | toggle)</option>
+            <option value="labels">labels (on | off | toggle)</option>
+            <option value="alerts">alerts (on | off | toggle)</option>
+            <option value="clock">clock (on | off | toggle)</option>
+            <option value="metric">metric (on | off | toggle)</option>
+          </select>
+        </label>
+        <label class="field">Valor
+          <input type="text" id="apival" value="weather" spellcheck="false">
+        </label>
+      </div>
+      <pre class="codeblock" id="apicurl">—</pre>
+      <div class="btn-row">
+        <button type="button" class="primary" id="apitest">Testar agora</button>
+        <button type="button" class="secondary" id="apicopyurl">Copiar URL</button>
+        <button type="button" class="secondary" id="apicopycurl">Copiar curl</button>
+      </div>
+      <pre class="codeblock" id="apiout" hidden></pre>
+    </div>
+
+    <div class="card">
+      <h2>Endpoints do RadarMASH</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Método</th><th>Rota</th><th>Chave</th><th>Descrição</th></tr></thead>
+          <tbody>
+            <tr><td class="m get">GET</td><td><code>/api/status</code></td><td class="auth">Livre</td><td>Telemetria completa: aeronaves, <code>feed_proto</code>, <code>feed_mode</code>, <code>feed_auth</code>, <code>feed_key_set</code>, <code>map_key_set</code>, <code>stream_active</code>, <code>feed_events</code>, quadros/s, memória, PSRAM, Wi-Fi e slots OTA. Apelido: <code>/status</code>.</td></tr>
+            <tr><td class="m get">GET</td><td><code>/api/settings</code></td><td class="auth">X-Key</td><td>Retorna a configuração ativa em JSON (tokens e chave nunca são expostos — apenas <code>*_key_set</code>).</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/settings</code></td><td class="auth">X-Key</td><td>Atualiza parcialmente qualquer campo (ex.: <code>{"range_km":120,"feed_proto":"sse","feed_auth":"x-api-key","feed_key":"..."}</code>).</td></tr>
+            <tr><td class="m get">GET/POST</td><td><code>/api/do</code></td><td class="auth">X-Key</td><td>Executa um ou mais comandos pela URL (Stream Deck, Home Assistant, Node-RED, curl).</td></tr>
+            <tr><td class="m get">GET</td><td><code>/api/fonts</code></td><td class="auth">Livre</td><td>Lista as 5 fontes embutidas no firmware.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/press</code></td><td class="auth">X-Key</td><td>Simula clique simples no botão físico.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/double</code></td><td class="auth">X-Key</td><td>Simula clique duplo (próxima página).</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/hold</code></td><td class="auth">X-Key</td><td>Simula segurar o botão (próximo passo de alcance).</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/alert-test</code></td><td class="auth">X-Key</td><td>Simula alerta de emergência <code>TEST7700</code> por 3 minutos.</td></tr>
+            <tr><td class="m get">GET</td><td><code>/perf</code></td><td class="auth">Livre</td><td>Médias de tempo de desenho/envio SPI por quadro desde a última chamada.</td></tr>
+            <tr><td class="m get">GET</td><td><code>/bench</code></td><td class="auth">X-Key</td><td>Teste de desempenho determinístico (pausa a fonte ao vivo enquanto roda).</td></tr>
+            <tr><td class="m get">GET</td><td><code>/psramtest</code></td><td class="auth">X-Key</td><td>Testa leitura/escrita da PSRAM (<code>?mb=1..6</code>).</td></tr>
+            <tr><td class="m get">GET</td><td><code>/tlstest</code></td><td class="auth">X-Key</td><td>Testa validação de certificados TLS contra servidores de teste.</td></tr>
+            <tr><td class="m get">GET</td><td><code>/panel</code></td><td class="auth">X-Key</td><td>Reinicializa o controlador da tela (<code>?redo=1|2</code>).</td></tr>
+            <tr><td class="m get">GET</td><td><code>/api/wifi/status</code></td><td class="auth">X-Key*</td><td>Estado da conexão Wi-Fi (*livre no ponto de acesso de configuração).</td></tr>
+            <tr><td class="m get">GET</td><td><code>/api/wifi/scan</code></td><td class="auth">X-Key*</td><td>Procura redes Wi-Fi próximas.</td></tr>
+            <tr><td class="m">GET/POST</td><td><code>/api/wifi/saved</code></td><td class="auth">X-Key*</td><td>Lista ou salva redes conhecidas.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/wifi</code></td><td class="auth">X-Key*</td><td>Conecta em uma rede Wi-Fi (<code>{"ssid":"...","pass":"..."}</code>).</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/wifi/remove</code></td><td class="auth">X-Key*</td><td>Remove uma rede salva.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/wifi/forget</code></td><td class="auth">X-Key*</td><td>Esquece todas as redes salvas.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/wifi/portal</code></td><td class="auth">X-Key</td><td>Abre o ponto de acesso de configuração Wi-Fi.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/keep</code></td><td class="auth">X-Key</td><td>Confirma o firmware em teste (sobrevive a reinicializações). Apelido: <code>/stay</code>.</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/trial-again</code></td><td class="auth">X-Key</td><td>Rearma a próxima inicialização ainda em modo teste.</td></tr>
+            <tr><td class="m">POST</td><td><code>/stock</code></td><td class="auth">X-Key</td><td>Define o outro slot como próxima inicialização (sem reiniciar sozinho).</td></tr>
+            <tr><td class="m">POST</td><td><code>/api/reboot</code></td><td class="auth">X-Key</td><td>Salva ajustes pendentes e reinicia. Apelido: <code>/reboot</code>.</td></tr>
+            <tr><td class="m">POST</td><td><code>/ota</code> / <code>/ota/dry</code></td><td class="auth">X-Key</td><td>Envia imagem <code>.bin</code> bruta (<code>application/octet-stream</code>). <code>/ota/dry</code> valida sem gravar.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Parâmetros de <code>/api/do</code> &amp; Exemplos</h2>
+      <p class="note" style="margin-top:0"><strong>Ações:</strong> <code>page</code>, <code>press</code>, <code>range</code>, <code>alert</code>, <code>select</code> · <strong>Numéricos:</strong> <code>brightness</code>, <code>range_km</code>, <code>refresh_s</code>, <code>max_aircraft</code>, <code>map_style</code>, <code>map_brightness</code>, <code>map_detail</code>, <code>sweep_seconds</code>, <code>sweep_glow</code>, <code>night</code>, <code>night_brightness</code>, <code>night_start_min</code>, <code>night_end_min</code>, <code>units</code>, <code>temp_unit</code>, <code>wind_unit</code>, <code>dist_unit</code>, <code>page_cycle_s</code>, <code>overhead_km</code> · <strong>Texto:</strong> <code>font</code>, <code>board_airport</code> · <strong>Chaves:</strong> qualquer nome de camada em <code>/api/settings</code> com <code>on</code>, <code>off</code> ou <code>toggle</code>.</p>
+      <h3>Home Assistant (<code>configuration.yaml</code>)</h3>
+      <pre class="codeblock" id="haysnip">—</pre>
+      <div class="btn-row"><button type="button" class="secondary sm" id="copyha">Copiar YAML</button></div>
+      <h3>Endereços do Proxy Local (FreeFlight API)</h3>
+      <pre class="codeblock">SSE em tempo real:  http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}?interval=1
+Consulta ADSBx v2:  http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}
+Saúde provedores:   http://192.168.1.20:8095/v1/providers</pre>
+    </div>
+  </section>
 
   <!-- ==================== TAB: SISTEMA ==================== -->
-  <div class="panel" id="tab-sys">
-    <section class="card" id="device" hidden>
+  <section class="tab" id="tab-system">
+    <div class="card">
+      <h2>Wi-Fi &amp; Chave de Controle</h2>
+      <div class="grid">
+        <div class="full" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div><div class="note" style="margin:0">Rede Wi-Fi atual</div><div id="net" style="font-weight:600;margin-top:2px">—</div></div>
+          <a href="/wifi"><button type="button" class="secondary">Gerenciar Wi-Fi</button></a>
+        </div>
+        <label class="field full">Chave de controle opcional (4–24 caracteres: letras, dígitos, <code>-</code> <code>_</code> <code>.</code>)
+          <div class="inline">
+            <input type="text" id="keynew" maxlength="24" spellcheck="false" autocomplete="off" placeholder="deixe vazio para rede aberta">
+            <button type="button" class="secondary" id="keyset">Definir</button>
+            <button type="button" class="danger" id="keyclear">Remover</button>
+          </div>
+          <p class="note" id="keystate"></p>
+        </label>
+      </div>
+    </div>
+
+    <div class="card" id="device" hidden>
       <h2>Firmware &amp; Atualização OTA</h2>
-      <div class="alert-box" id="keeprow" hidden style="margin-bottom:10px">
-        Este firmware está <strong>em teste</strong>: reiniciar ou desligar volta ao firmware anterior até você confirmar.
-        <div class="row-actions"><button type="button" class="go" id="keep">Manter este firmware</button></div>
+      <div class="alert-box" id="keeprow" hidden>
+        Este firmware está <strong>em modo teste</strong>: reiniciar ou desligar retorna ao slot anterior até você confirmar.
+        <div class="btn-row"><button type="button" class="primary" id="keep">Manter este firmware</button></div>
       </div>
-      <div class="row"><span>Versão</span><span id="fw">—</span></div>
-      <div class="row"><span>Partições</span><span id="parts">—</span></div>
-      <div class="row"><span>Segurança HTTPS</span><label><input type="checkbox" data-k="verify_certs"> validar certificados TLS (recomendado)</label></div>
-      <p class="hint">Desative apenas para servidores HTTPS locais com certificado autoassinado. Fontes <code>http://</code> na LAN funcionam diretamente.</p>
-      <div class="row"><span>Enviar imagem</span><input type="file" id="fwfile" accept=".bin"><button type="button" class="go" id="fwgo">Enviar OTA</button></div>
-      <p class="hint" id="fwmsg"></p>
-      <div class="row-actions">
+      <div class="grid">
+        <div class="stat"><div class="k">Versão</div><div class="v" id="fw">—</div></div>
+        <div class="stat"><div class="k">Slots OTA</div><div class="v" id="parts" style="font-size:13px">—</div></div>
+        <div class="full">
+          <label class="sw">
+            <span>Validar certificados TLS (recomendado)</span>
+            <span class="sw-box"><input type="checkbox" data-k="verify_certs"><span class="sw-track"></span></span>
+          </label>
+          <p class="note">Desligue apenas para servidores HTTPS locais com certificado autoassinado. Fontes <code>http://</code> na rede local funcionam diretamente sem alterar esta opção.</p>
+        </div>
+        <label class="field full">Envio de firmware (<code>.bin</code> para <code>radar21en</code>)
+          <div class="inline">
+            <input type="file" id="fwfile" accept=".bin" style="border:1px dashed var(--line);padding:8px;border-radius:9px;background:#071210;color:var(--muted)">
+            <button type="button" class="primary" id="fwgo">Enviar OTA</button>
+          </div>
+          <p class="note" id="fwmsg"></p>
+        </label>
+      </div>
+      <div class="btn-row">
         <button type="button" class="danger" data-post="/api/reboot" data-confirm="Reiniciar o radar agora?">Reiniciar radar</button>
+        <button type="button" class="secondary" data-post="/api/alert-test" data-confirm="Simular alerta TEST7700 por 3 minutos?">Testar alerta 7700</button>
       </div>
-      <p class="hint" id="bootnote"></p>
-    </section>
+      <p class="note" id="bootnote"></p>
+    </div>
 
-    <section class="card" id="simnote" hidden>
-      <h2>Simulador</h2>
-      <p class="hint">Você está conectado ao simulador desktop. Recursos de Wi-Fi, partições e OTA estão disponíveis apenas no Radar 360 físico.</p>
-    </section>
+    <div class="card" id="simnote" hidden>
+      <h2>Simulador Desktop</h2>
+      <p class="note" style="margin-top:0">Você está no simulador. Controles de Wi-Fi, partições e OTA ficam ativos apenas no Radar 360 físico.</p>
+    </div>
 
-    <section class="card">
+    <div class="card">
       <h2>Telemetria ao Vivo</h2>
-      <div class="stats">
-        <div class="stat"><div class="k">Heap livre</div><div class="v" id="st-heap">—</div></div>
-        <div class="stat"><div class="k">Heap mínimo</div><div class="v" id="st-hmin">—</div></div>
+      <div class="stats s4">
+        <div class="stat"><div class="k">Memória livre</div><div class="v" id="st-heap">—</div></div>
+        <div class="stat"><div class="k">Memória mín.</div><div class="v" id="st-hmin">—</div></div>
         <div class="stat"><div class="k">PSRAM livre</div><div class="v" id="st-psram">—</div></div>
         <div class="stat"><div class="k">Sinal Wi-Fi</div><div class="v" id="st-rssi">—</div></div>
-        <div class="stat"><div class="k">Uptime</div><div class="v" id="st-up">—</div></div>
+        <div class="stat"><div class="k">Tempo ligado</div><div class="v" id="st-up">—</div></div>
         <div class="stat"><div class="k">Conexões TLS</div><div class="v" id="st-tls">—</div></div>
-        <div class="stat"><div class="k">Tiles erro</div><div class="v" id="st-maperr">—</div></div>
-        <div class="stat"><div class="k">Consultas rota</div><div class="v" id="st-look">—</div></div>
+        <div class="stat"><div class="k">Erros blocos</div><div class="v" id="st-maperr">—</div></div>
+        <div class="stat"><div class="k">Rotas busc.</div><div class="v" id="st-look">—</div></div>
       </div>
-    </section>
-  </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB: AJUDA ==================== -->
+  <section class="tab" id="tab-help">
+    <div class="card">
+      <h2>Primeiros Passos</h2>
+      <ol class="help-list">
+        <li>Na aba <strong>Radar</strong>, arraste o mapa até a sua localização e clique em <strong>Salvar posição e ativar ao vivo</strong>.</li>
+        <li>Em <strong>Provedores</strong>, clique em <strong>Ativar</strong> na fonte desejada ou em <strong>+ Adicionar provedor</strong> para configurar nome, endereço, protocolo (<code>HTTP</code> ou <code>SSE</code>) e token opcional.</li>
+        <li>Na aba <strong>Páginas</strong>, escolha temperatura, vento e distância de forma independente e selecione um mapa de fundo em <strong>Mapas Salvos</strong>.</li>
+        <li>Após atualizar o firmware, confirme em <strong>Sistema → Manter este firmware</strong> depois de testar por alguns minutos.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>Botão Físico do Radar 360</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Ação no botão</th><th>O que faz</th></tr></thead>
+          <tbody>
+            <tr><td><strong>1 clique curto</strong></td><td>Avança para a próxima aeronave (ou volta ao radar se estiver em outra página, ou abre/fecha um alerta de emergência).</td></tr>
+            <tr><td><strong>2 cliques rápidos</strong></td><td>Avança para a próxima página (Radar → Clima → Painel → Registro).</td></tr>
+            <tr><td><strong>Segurar ~0,7 s</strong></td><td>Alterna o alcance entre os passos rápidos <code>10 → 20 → 40 → 80 → 160 km</code>.</td></tr>
+            <tr><td><strong>5 cliques rápidos</strong></td><td>Remove a chave de controle caso você tenha esquecido.</td></tr>
+            <tr><td><strong>Segurar &gt; 8 s</strong></td><td>Reinicia apontando para o outro slot de firmware (recuperação de emergência).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Perguntas Frequentes</h2>
+      <div class="faq">
+        <strong>Qual a diferença entre HTTP, SSE e Automático?</strong>
+        <p><strong>HTTP</strong> faz uma nova consulta JSON a cada <code>refresh_s</code> segundos. <strong>SSE</strong> mantém uma única conexão aberta em qualquer endereço <code>http://</code> local — mesmo sem <code>/stream</code> no caminho — recebendo dados imediatos e previsões nos intervalos. <strong>Automático</strong> usa SSE quando o endereço <code>http://</code> contém <code>/stream</code>, ou HTTP nos demais casos. Se o SSE cair, há contingência automática para HTTP.</p>
+      </div>
+      <div class="faq">
+        <strong>Como funcionam os tokens de provedores ADS-B e mapas pagos?</strong>
+        <p>Ao salvar um token em um provedor (ex.: <code>X-Api-Key</code> para FlyItalyADSB/airplanes.live, <code>api-auth</code> para ADSBExchange direto, <code>X-RapidAPI-Key</code> para RapidAPI ou <code>{key}</code> na URL) ou em um mapa (Stadia, Geoapify, MapTiler), ele é enviado diretamente para a memória protegida do radar e <strong>nunca</strong> fica salvo no navegador nem é retornado em <code>/api/settings</code>.</p>
+      </div>
+      <div class="faq">
+        <strong>Por que não há WebSocket na lista de protocolos?</strong>
+        <p>O SSE entrega envio em tempo real sobre HTTP/1.1 puro sem adicionar bibliotecas extras ao ESP32-S3, economizando memória RAM e mantendo compatibilidade direta com o proxy local.</p>
+      </div>
+      <div class="faq">
+        <strong>Posso definir qualquer alcance em km?</strong>
+        <p>Sim! O firmware aceita qualquer valor entre <code>5</code> e <code>400 km</code>. Acima de ~400 km (~216 nm), a maioria dos provedores ADS-B limita o raio em <code>250 nm</code>.</p>
+      </div>
+      <div class="faq">
+        <strong>O que significa "em modo teste" após uma atualização OTA?</strong>
+        <p>Por segurança (o gabinete é selado), o RadarMASH nunca confirma a si mesmo automaticamente. Se o aparelho reiniciar, faltar energia ou ficar 30 minutos sem uso antes de clicar em <strong>Manter este firmware</strong>, ele reverte sozinho para o slot anterior.</p>
+      </div>
+    </div>
+  </section>
 </main>
+
+<div class="toast" id="toast">Salvo</div>
 
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const PRESETS = {
-  fi: 'https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{nm}',
-  lol: 'https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}',
-  proxy_sse: 'http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}',
-  proxy_http: 'http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}'
-};
-const NAMES = {
-  sweep:'Linha do sweep', rings:'Anéis de alcance', labels:'Indicativos (callsigns)', altitude:'Altitude',
-  trails:'Trilhas', fade:'Esmaecer após o sweep', shapes:'Ícones de aeronaves', auto_cycle:'Alternar aeronaves',
-  tag:'Caixa da etiqueta', tag_route:'Etiqueta: rota', tag_type:'Etiqueta: modelo', type_names:'Modelo por extenso (A380-800)',
-  tag_level:'Etiqueta: nível de voo', tag_speed:'Etiqueta: velocidade', metric:'Unidades métricas (m, km/h)', card:'Cartão grande',
-  map:'Mapa de fundo', declutter:'Evitar rótulos sobrepostos', logos:'Logos de companhias', clock:'Relógio',
-  alerts:'Alertas de emergência (7700, global)', visitors:'Aviso de aeronave incomum', visitor_heli:'Avisar helicópteros',
-  auto_range:'Alcance segue aeronave mais próxima', page_weather:'Página de clima', page_board:'Página painel aeroporto', page_log:'Página registro de sobrevoo'
-};
-let cfg = {};
 
-// Tabs
-for (const b of $$('nav.tabs button')) {
-  b.onclick = () => {
-    for (const x of $$('nav.tabs button')) x.classList.toggle('active', x === b);
-    for (const p of $$('.panel')) p.classList.toggle('active', p.id === 'tab-' + b.dataset.tab);
-    if (b.dataset.tab === 'radar' && pick.el) pickDraw();
-    try { localStorage.setItem('radarmash-tab', b.dataset.tab); } catch (e) {}
-  };
+const DEFAULT_PROVIDERS = [
+  {id: 'builtin-fi', name: 'adsb.fi (público)', url: 'https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{nm}', proto: 'http', auth: 'none', builtin: true},
+  {id: 'builtin-lol', name: 'adsb.lol (público)', url: 'https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}', proto: 'http', auth: 'none', builtin: true},
+  {id: 'builtin-proxy-sse', name: 'Proxy Local — Tempo real', url: 'http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}', proto: 'sse', auth: 'none', builtin: true},
+  {id: 'builtin-proxy-http', name: 'Proxy Local — HTTP', url: 'http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}', proto: 'http', auth: 'none', builtin: true}
+];
+const DEFAULT_MAPS = [
+  {id: 'map-osm', name: 'OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '(c) OpenStreetMap', builtin: true},
+  {id: 'map-carto-dark', name: 'CARTO Dark Matter', url: 'https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png', credit: '(c) CARTO, OSM', builtin: true},
+  {id: 'map-stadia', name: 'Stadia Maps (Alidade Dark)', url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}.png?api_key={key}', credit: '(c) Stadia Maps', builtin: true},
+  {id: 'map-geoapify', name: 'Geoapify (Dark Matter)', url: 'https://maps.geoapify.com/v1/tile/dark-matter/{z}/{x}/{y}.png?apiKey={key}', credit: '(c) Geoapify, OSM', builtin: true},
+  {id: 'map-maptiler', name: 'MapTiler (Basic 256)', url: 'https://api.maptiler.com/maps/basic-v2/256/{z}/{x}/{y}.png?key={key}', credit: '(c) MapTiler, OSM', builtin: true}
+];
+const NAMES = {
+  sweep:'Linha de varredura', rings:'Anéis de alcance', labels:'Indicativos', altitude:'Altitude',
+  trails:'Trilhas', fade:'Esmaecer após a varredura', shapes:'Silhuetas de aeronaves', auto_cycle:'Alternar aeronaves',
+  tag:'Caixa da etiqueta', tag_route:'Etiqueta: rota', tag_type:'Etiqueta: modelo', type_names:'Modelo por extenso',
+  tag_level:'Etiqueta: nível de voo', tag_speed:'Etiqueta: velocidade', metric:'Metros e km/h (aeronaves)', card:'Cartão detalhado',
+  map:'Mapa de fundo', declutter:'Evitar rótulos sobrepostos', logos:'Logotipos das companhias', clock:'Relógio',
+  alerts:'Alertas de emergência (7700)', visitors:'Aviso de aeronave incomum', visitor_heli:'Avisar helicópteros',
+  auto_range:'Alcance segue a mais próxima', page_weather:'Página de clima', page_board:'Página painel do aeroporto', page_log:'Página de registro'
+};
+const PROTO_LABELS = {auto: 'AUTO', http: 'HTTP', sse: 'SSE'};
+const AUTH_LABELS = {'none':'', 'x-api-key':'X-Api-Key', 'bearer':'Bearer', 'api-auth':'api-auth', 'rapidapi':'RapidAPI', 'query':'URL {key}'};
+let cfg = {};
+let editingProvId = null, editingMapId = null;
+
+function loadList(storageKey) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    return Array.isArray(arr) ? arr.filter(x => x && x.id && x.name && x.url) : [];
+  } catch (e) { return []; }
 }
+function saveList(storageKey, arr) {
+  try { localStorage.setItem(storageKey, JSON.stringify(arr)); } catch (e) {}
+}
+function validateUrl(u) {
+  return !!u && u.length < 128 && !u.includes(' ') && (u.startsWith('http://') || u.startsWith('https://'));
+}
+function validateSecret(s) {
+  return s.length < 97 && /^[\x21-\x7E]*$/.test(s);
+}
+function needsToken(item) {
+  return (item.auth && item.auth !== 'none') || (item.url && item.url.includes('{key}'));
+}
+
+function mkPill(text, cls = '') {
+  const s = document.createElement('span');
+  s.className = 'pill' + (cls ? ' ' + cls : '');
+  s.textContent = text;
+  return s;
+}
+
+// ---------- ADS-B Providers (single source of truth) ----------
+function renderProviders() {
+  const list = $('#provlist');
+  list.textContent = '';
+  const curUrl = cfg.feed_url || '', curProto = cfg.feed_proto || 'auto', curAuth = cfg.feed_auth || 'none';
+  const items = [...DEFAULT_PROVIDERS, ...loadList('radarmash-providers')];
+  let matched = false;
+
+  const mkRow = (p, isActive, isUnknown) => {
+    const row = document.createElement('div');
+    row.className = 'list-item' + (isActive ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    const nameRow = document.createElement('div'); nameRow.className = 'item-name';
+    const title = document.createElement('span'); title.textContent = p.name;
+    nameRow.append(title, mkPill(PROTO_LABELS[p.proto] || 'AUTO', p.proto === 'sse' ? 'sse' : p.proto === 'http' ? 'poll' : 'auto'));
+    if (needsToken(p)) nameRow.append(mkPill(AUTH_LABELS[p.auth] || 'TOKEN', 'key'));
+    if (isActive && cfg.feed_key_set) nameRow.append(mkPill('TOKEN SALVO', 'sse'));
+    if (isActive) nameRow.append(mkPill('ATIVO', 'sse'));
+    const sub = document.createElement('div'); sub.className = 'item-sub'; sub.textContent = p.url;
+    meta.append(nameRow, sub);
+
+    const actions = document.createElement('div'); actions.className = 'item-actions';
+    if (isUnknown) {
+      const saveBtn = document.createElement('button'); saveBtn.type = 'button'; saveBtn.className = 'primary sm'; saveBtn.textContent = 'Salvar com nome';
+      saveBtn.onclick = () => openProvForm({id: null, name: '', url: p.url, proto: p.proto, auth: p.auth});
+      actions.append(saveBtn);
+    } else if (!isActive) {
+      const useBtn = document.createElement('button'); useBtn.type = 'button'; useBtn.className = 'primary sm'; useBtn.textContent = 'Ativar';
+      useBtn.onclick = () => {
+        if (needsToken(p) && !cfg.feed_key_set) {
+          openProvForm(p, 'Este provedor exige token. Informe a chave para salvar e ativar.');
+          return;
+        }
+        send({feed_url: p.url, feed_proto: p.proto, feed_auth: p.auth || 'none'});
+      };
+      actions.append(useBtn);
+    }
+    if (!isUnknown) {
+      const edBtn = document.createElement('button'); edBtn.type = 'button'; edBtn.className = 'secondary sm'; edBtn.textContent = 'Editar';
+      edBtn.onclick = () => openProvForm(p);
+      actions.append(edBtn);
+    }
+    if (!p.builtin && !isUnknown) {
+      const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'danger sm'; delBtn.textContent = 'Remover';
+      delBtn.onclick = () => {
+        if (!confirm(`Remover "${p.name}" da lista?`)) return;
+        saveList('radarmash-providers', loadList('radarmash-providers').filter(x => x.id !== p.id));
+        renderProviders();
+      };
+      actions.append(delBtn);
+    }
+    row.append(meta, actions);
+    return row;
+  };
+
+  for (const p of items) {
+    const active = curUrl === p.url && (curProto === p.proto || (curProto === 'auto' && p.proto === (p.url.includes('/stream') ? 'sse' : 'http')));
+    if (active) matched = true;
+    list.append(mkRow(p, active, false));
+  }
+  if (curUrl && !matched) {
+    list.prepend(mkRow({id: null, name: 'Fonte ativa no radar (não cadastrada)', url: curUrl, proto: curProto, auth: curAuth, builtin: false}, true, true));
+  }
+}
+
+function openProvForm(p = null, msg = '') {
+  editingProvId = p && !p.builtin && p.id ? p.id : null;
+  $('#provname').value = p ? (p.name || '') : '';
+  $('#provurl').value = p ? (p.url || '') : '';
+  $('#provproto').value = p ? (p.proto || 'http') : 'http';
+  $('#provauth').value = p ? (p.auth || 'none') : 'none';
+  $('#provkey').value = '';
+  const isEditingBuiltin = !!(p && p.builtin);
+  $('#provname').disabled = isEditingBuiltin;
+  $('#provclearkey').hidden = !cfg.feed_key_set;
+  $('#provsave').hidden = isEditingBuiltin;
+  $('#provmsg').textContent = msg || (cfg.feed_key_set ? 'Token atual salvo no radar (deixe em branco para manter).' : '');
+  $('#provform').hidden = false;
+  (isEditingBuiltin ? $('#provkey') : $('#provname')).focus();
+}
+
+function submitProv(activate) {
+  const name = $('#provname').value.trim();
+  const url = $('#provurl').value.trim();
+  const proto = $('#provproto').value;
+  const auth = $('#provauth').value;
+  const token = $('#provkey').value;
+  if (!name) { $('#provmsg').textContent = 'Informe um nome para a fonte.'; return; }
+  if (!validateUrl(url)) { $('#provmsg').textContent = 'URL inválida: use http:// ou https://, sem espaços e com até 127 caracteres.'; return; }
+  if (!validateSecret(token)) { $('#provmsg').textContent = 'Token inválido: sem espaços ou quebras de linha (máx. 96 caracteres).'; return; }
+  if (!$('#provname').disabled) {
+    const arr = loadList('radarmash-providers');
+    if (editingProvId) {
+      const idx = arr.findIndex(x => x.id === editingProvId);
+      if (idx >= 0) arr[idx] = {...arr[idx], name, url, proto, auth};
+    } else {
+      arr.push({id: 'usr-' + Date.now(), name, url, proto, auth, builtin: false});
+    }
+    saveList('radarmash-providers', arr);
+  }
+  if (activate) {
+    const patch = {feed_url: url, feed_proto: proto, feed_auth: auth};
+    if (token) patch.feed_key = token;
+    send(patch);
+  } else if (token) {
+    send({feed_key: token});
+  } else {
+    toast('Provedor salvo');
+  }
+  $('#provkey').value = '';
+  $('#provform').hidden = true; editingProvId = null;
+  renderProviders();
+}
+
+// ---------- Background Maps (single source of truth) ----------
+function renderMaps() {
+  const list = $('#maplist');
+  list.textContent = '';
+  const curUrl = cfg.map_url || '';
+  const items = [...DEFAULT_MAPS, ...loadList('radarmash-maps')];
+  let matched = false;
+
+  const mkRow = (m, isActive, isUnknown) => {
+    const row = document.createElement('div');
+    row.className = 'list-item' + (isActive ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    const nameRow = document.createElement('div'); nameRow.className = 'item-name';
+    const title = document.createElement('span'); title.textContent = m.name;
+    nameRow.append(title);
+    if (needsToken(m)) nameRow.append(mkPill('EXIGE TOKEN', 'key'));
+    if (isActive && cfg.map_key_set) nameRow.append(mkPill('TOKEN SALVO', 'sse'));
+    if (isActive) nameRow.append(mkPill('ATIVO', 'sse'));
+    const sub = document.createElement('div'); sub.className = 'item-sub';
+    sub.textContent = m.url + (m.credit ? '  ·  ' + m.credit : '');
+    meta.append(nameRow, sub);
+
+    const actions = document.createElement('div'); actions.className = 'item-actions';
+    if (isUnknown) {
+      const saveBtn = document.createElement('button'); saveBtn.type = 'button'; saveBtn.className = 'primary sm'; saveBtn.textContent = 'Salvar com nome';
+      saveBtn.onclick = () => openMapForm({id: null, name: '', url: m.url, credit: m.credit});
+      actions.append(saveBtn);
+    } else if (!isActive) {
+      const useBtn = document.createElement('button'); useBtn.type = 'button'; useBtn.className = 'primary sm'; useBtn.textContent = 'Ativar';
+      useBtn.onclick = () => {
+        if (needsToken(m) && !cfg.map_key_set) {
+          openMapForm(m, 'Este mapa exige token. Cole sua chave de API para salvar e ativar.');
+          return;
+        }
+        send({map_url: m.url, map_credit: m.credit || ''});
+      };
+      actions.append(useBtn);
+    }
+    if (!isUnknown) {
+      const edBtn = document.createElement('button'); edBtn.type = 'button'; edBtn.className = 'secondary sm'; edBtn.textContent = 'Editar';
+      edBtn.onclick = () => openMapForm(m);
+      actions.append(edBtn);
+    }
+    if (!m.builtin && !isUnknown) {
+      const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'danger sm'; delBtn.textContent = 'Remover';
+      delBtn.onclick = () => {
+        if (!confirm(`Remover "${m.name}" da lista?`)) return;
+        saveList('radarmash-maps', loadList('radarmash-maps').filter(x => x.id !== m.id));
+        renderMaps();
+      };
+      actions.append(delBtn);
+    }
+    row.append(meta, actions);
+    return row;
+  };
+
+  for (const m of items) {
+    const active = curUrl === m.url;
+    if (active) matched = true;
+    list.append(mkRow(m, active, false));
+  }
+  if (curUrl && !matched) {
+    list.prepend(mkRow({id: null, name: 'Mapa ativo no radar (não cadastrado)', url: curUrl, credit: cfg.map_credit || '', builtin: false}, true, true));
+  }
+}
+
+function openMapForm(m = null, msg = '') {
+  editingMapId = m && !m.builtin && m.id ? m.id : null;
+  $('#mapname').value = m ? (m.name || '') : '';
+  $('#mapcredit').value = m ? (m.credit || '') : '';
+  $('#mapurl').value = m ? (m.url || '') : '';
+  $('#mapkey').value = '';
+  const isEditingBuiltin = !!(m && m.builtin);
+  $('#mapname').disabled = isEditingBuiltin;
+  $('#mapsave').hidden = isEditingBuiltin;
+  $('#mapclearkey').hidden = !cfg.map_key_set;
+  $('#mapmsg').textContent = msg || (cfg.map_key_set ? 'Token atual salvo no radar (deixe em branco para manter).' : '');
+  $('#mapform').hidden = false;
+  (isEditingBuiltin ? $('#mapkey') : $('#mapname')).focus();
+}
+
+function submitMap(activate) {
+  const name = $('#mapname').value.trim();
+  const credit = $('#mapcredit').value.trim().slice(0, 27);
+  const url = $('#mapurl').value.trim();
+  const token = $('#mapkey').value;
+  if (!name) { $('#mapmsg').textContent = 'Informe um nome para o mapa.'; return; }
+  if (!validateUrl(url) || !url.includes('{z}') || !url.includes('{x}') || !url.includes('{y}')) {
+    $('#mapmsg').textContent = 'URL inválida: use http(s):// com {z}, {x} e {y}, sem espaços (máx. 127 caracteres).'; return;
+  }
+  if (!validateSecret(token)) { $('#mapmsg').textContent = 'Token inválido: sem espaços ou quebras de linha (máx. 96 caracteres).'; return; }
+  if (!$('#mapname').disabled) {
+    const arr = loadList('radarmash-maps');
+    if (editingMapId) {
+      const idx = arr.findIndex(x => x.id === editingMapId);
+      if (idx >= 0) arr[idx] = {...arr[idx], name, url, credit};
+    } else {
+      arr.push({id: 'map-' + Date.now(), name, url, credit, builtin: false});
+    }
+    saveList('radarmash-maps', arr);
+  }
+  if (activate) {
+    const patch = {map_url: url, map_credit: credit};
+    if (token) patch.map_key = token;
+    send(patch);
+  } else if (token) {
+    send({map_key: token});
+  } else {
+    toast('Mapa salvo');
+  }
+  $('#mapkey').value = '';
+  $('#mapform').hidden = true; editingMapId = null;
+  renderMaps();
+}
+
+// ---------- Tabs ----------
+function openTab(id) {
+  for (const x of $$('nav.tabs button')) x.classList.toggle('on', x.dataset.tab === id);
+  for (const p of $$('.tab')) p.classList.toggle('on', p.id === 'tab-' + id);
+  if (id === 'radar' && pick.el) pickDraw();
+  try { localStorage.setItem('radarmash-tab', id); } catch (e) {}
+}
+for (const b of $$('nav.tabs button')) b.onclick = () => openTab(b.dataset.tab);
 try {
-  const savedTab = localStorage.getItem('radarmash-tab');
-  const btn = savedTab && $(`nav.tabs button[data-tab="${savedTab}"]`);
-  if (btn) btn.click();
+  const t = localStorage.getItem('radarmash-tab');
+  if (t && $(`#tab-${t}`)) openTab(t);
 } catch (e) {}
 
-// Control key
+// ---------- Control key ----------
 let key = ''; try { key = localStorage.getItem('radarmash-key') || ''; } catch (e) {}
 function rememberKey(k) { key = k; try { k ? localStorage.setItem('radarmash-key', k) : localStorage.removeItem('radarmash-key'); } catch (e) {} }
 async function ask(url, opt = {}) {
@@ -464,64 +1164,85 @@ const fmtUp = ms => {
   const s = Math.floor((ms || 0) / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
 };
-function detectPreset(url) {
-  if (!url) return 'custom';
-  for (const [k, v] of Object.entries(PRESETS)) {
-    if (url === v) return k;
-    if (k === 'proxy_sse' && url.startsWith(v + '?')) return k;
-  }
-  return 'custom';
+function toast(msg = 'Salvo') {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1300);
 }
-function describeFeedUrl(url) {
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); toast('Copiado!'); }
+  catch (e) { toast('Selecione e copie manualmente'); }
+}
+function describeFeedBadge(url, proto) {
   const b = $('#feedbadge');
-  if (!url) { b.textContent = '—'; b.className = 'badge'; return; }
-  if (url.startsWith('http://') && url.includes('/stream')) { b.textContent = 'SSE'; b.className = 'badge sse'; }
-  else if (url.startsWith('http://')) { b.textContent = 'HTTP LAN'; b.className = 'badge poll'; }
-  else { b.textContent = 'HTTPS'; b.className = 'badge'; }
+  if (!url) { b.textContent = '—'; b.className = 'pill'; return; }
+  const wantsSse = proto === 'sse' || (proto === 'auto' && url.startsWith('http://') && url.includes('/stream'));
+  if (wantsSse && url.startsWith('http://')) { b.textContent = 'SSE'; b.className = 'pill sse'; }
+  else if (wantsSse && !url.startsWith('http://')) { b.textContent = 'HTTPS (HTTP)'; b.className = 'pill poll'; }
+  else if (url.startsWith('http://')) { b.textContent = 'HTTP LOCAL'; b.className = 'pill poll'; }
+  else { b.textContent = 'HTTPS'; b.className = 'pill'; }
+}
+function syncRangeUi(val) {
+  const v = Math.max(5, Math.min(400, Math.round(Number(val) || 40)));
+  if (document.activeElement !== $('#rangeslider')) $('#rangeslider').value = String(v);
+  if (document.activeElement !== $('#rangenum')) $('#rangenum').value = String(v);
+  $('#rangelbl').textContent = v + ' km';
+  for (const b of $$('#rangepresets button')) b.classList.toggle('on', Number(b.dataset.range) === v);
+}
+function updateApiExamples() {
+  const p = $('#apiparam').value, v = $('#apival').value.trim();
+  const keyQ = cfg.api_key_set ? '&key=SUA_CHAVE' : '';
+  const url = `${location.origin}/api/do?${encodeURIComponent(p)}=${encodeURIComponent(v)}${keyQ}`;
+  $('#apibase').textContent = location.origin;
+  $('#apiauthstate').textContent = cfg.api_key_set ? 'ativa (X-Key ou ?key=)' : 'desativada (acesso livre na rede local)';
+  $('#apicurl').textContent = `curl -sS "${url}"`;
+  $('#haysnip').textContent =
+`rest_command:
+  radarmash_do:
+    url: "${location.origin}/api/do?{{ query }}${keyQ}"
+    method: GET
+
+# Exemplos de chamada:
+# - query: "page=weather"
+# - query: "range_km=120&brightness=35"
+# - query: "temp_unit=0&wind_unit=2&dist_unit=0"
+# - query: "map=toggle"`;
 }
 
-function flash() { const s = $('#saved'); s.classList.add('on'); clearTimeout(flash.t); flash.t = setTimeout(() => s.classList.remove('on'), 1100); }
 async function send(change) {
   try {
     const r = await ask('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(change)});
-    if (r.ok) { cfg = await r.json(); fill(); flash(); }
-  } catch (e) { $('#status').textContent = 'Sem comunicação com o radar'; $('#dot').className = 'dot err'; }
+    if (r.ok) { cfg = await r.json(); fill(); toast('Salvo'); }
+  } catch (e) { $('#hdrsummary').textContent = 'Sem comunicação'; $('#dot').className = 'dot err'; }
 }
+
 function fill() {
   for (const el of $$('[data-k]')) {
     const v = cfg[el.dataset.k];
     if (v === undefined || el === document.activeElement) continue;
     if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
   }
-  if (document.activeElement !== $('#feedurl')) $('#feedurl').value = cfg.feed_url || '';
-  if (document.activeElement !== $('#feedpreset')) $('#feedpreset').value = detectPreset(cfg.feed_url || '');
-  describeFeedUrl(cfg.feed_url || '');
+  describeFeedBadge(cfg.feed_url || '', cfg.feed_proto || 'auto');
+  renderProviders();
+  renderMaps();
+  if (cfg.range_km !== undefined) syncRangeUi(cfg.range_km);
 
-  for (const el of $$('[data-show]')) el.textContent = cfg[el.dataset.show] + '%';
-  for (const el of $$('[data-secs]')) el.textContent = 'volta completa em ' + cfg[el.dataset.secs] + ' s';
+  for (const el of $$('[data-show]')) el.textContent = (cfg[el.dataset.show] ?? 0) + '%';
+  for (const el of $$('[data-secs]')) el.textContent = (cfg[el.dataset.secs] ?? 4) + ' s / volta';
+  for (const b of $$('[data-glow]')) b.classList.toggle('on', Number(b.dataset.glow) === Number(cfg.sweep_glow));
   for (const el of $$('#toggles input')) el.checked = !!cfg[el.name];
-  $('#utcoff').hidden = !!cfg.utc_auto;
+  $('#utcoffwrap').hidden = !!cfg.utc_auto;
   for (const el of $$('[data-time]')) if (el !== document.activeElement && cfg[el.dataset.time] !== undefined) el.value = hm(cfg[el.dataset.time]);
-  $('#nighttimes').hidden = cfg.night !== 2; $('#nightrow').hidden = !cfg.night;
+  $('#nighttimes').hidden = cfg.night !== 2;
+  $('#nightrow').hidden = !cfg.night;
   $('#keystate').textContent = cfg.api_key_set ? 'Chave ativa: alterações exigem autenticação.' : 'Sem chave: qualquer dispositivo na rede local pode alterar ajustes.';
   $('#keyclear').hidden = !cfg.api_key_set;
-  $('#doex').textContent = location.origin + '/api/do?page=weather' + (cfg.api_key_set ? '&key=…' : '');
-  $('#ipchip').textContent = location.host;
+  $('#hdrhost').textContent = location.host;
   if (document.activeElement !== $('#lat') && document.activeElement !== $('#lon') && cfg.home_set) { $('#lat').value = cfg.home_lat; $('#lon').value = cfg.home_lon; }
   if (pick.el) pickDraw();
-  $('#homehint').textContent = cfg.home_set ? '' : 'Defina a posição do radar para habilitar aeronaves reais. Ela fica salva apenas no aparelho.';
+  $('#homehint').textContent = cfg.home_set ? '' : 'Nenhuma posição definida — exibindo tráfego de demonstração até salvar suas coordenadas.';
+  updateApiExamples();
 }
-function saveFeedUrl() {
-  const u = $('#feedurl').value.trim();
-  if (!u || u.length >= 128 || u.includes(' ') || !(u.startsWith('http://') || u.startsWith('https://'))) {
-    $('#feedhint').textContent = 'URL inválida: use http:// ou https://, sem espaços e com até 127 caracteres.';
-    return;
-  }
-  $('#feedhint').textContent = u.startsWith('http://') && u.includes('/stream')
-    ? 'Modo SSE selecionado: atualizações em tempo real com fallback automático para HTTP.'
-    : 'URL salva.';
-  send({feed_url: u});
-}
+
 function build() {
   for (let m = -720; m <= 840; m += 30) {
     const a = Math.abs(m), o = document.createElement('option');
@@ -530,9 +1251,12 @@ function build() {
   }
   for (const k of Object.keys(NAMES)) {
     if (!(k in cfg)) continue;
-    const l = document.createElement('label'), c = document.createElement('input');
-    c.type = 'checkbox'; c.name = k; c.onchange = () => send({[k]: c.checked});
-    l.append(c, ' ' + NAMES[k]); $('#toggles').append(l);
+    const l = document.createElement('label'); l.className = 'sw';
+    const txt = document.createElement('span'); txt.textContent = NAMES[k];
+    const box = document.createElement('span'); box.className = 'sw-box';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.name = k; c.onchange = () => send({[k]: c.checked});
+    const tr = document.createElement('span'); tr.className = 'sw-track';
+    box.append(c, tr); l.append(txt, box); $('#toggles').append(l);
   }
   for (const el of $$('[data-k]')) {
     const k = el.dataset.k;
@@ -542,48 +1266,101 @@ function build() {
     if (el.type === 'range') el.addEventListener('input', () => {
       const s = $(`[data-show="${k}"]`), t = $(`[data-secs="${k}"]`);
       if (s) s.textContent = el.value + '%';
-      if (t) t.textContent = 'volta completa em ' + el.value + ' s';
+      if (t) t.textContent = el.value + ' s / volta';
+      if (k === 'sweep_glow') for (const b of $$('[data-glow]')) b.classList.toggle('on', Number(b.dataset.glow) === Number(el.value));
     });
   }
-  $('#feedpreset').onchange = () => {
-    const p = $('#feedpreset').value;
-    if (p === 'custom') { $('#feedurl').focus(); $('#feedurl').select(); return; }
-    if (PRESETS[p]) { $('#feedurl').value = PRESETS[p]; saveFeedUrl(); }
-  };
-  $('#feedsave').onclick = saveFeedUrl;
-  $('#feedurl').addEventListener('keydown', e => { if (e.key === 'Enter') saveFeedUrl(); });
-  $('#feedurl').addEventListener('input', () => {
-    const u = $('#feedurl').value.trim();
-    $('#feedpreset').value = detectPreset(u);
-    describeFeedUrl(u);
+  // Free range_km slider + number + quick presets
+  $('#rangeslider').addEventListener('input', () => {
+    const v = Number($('#rangeslider').value);
+    $('#rangenum').value = String(v); $('#rangelbl').textContent = v + ' km';
+    cfg.range_km = v; if (pick.el) pickDraw();
+    for (const b of $$('#rangepresets button')) b.classList.toggle('on', Number(b.dataset.range) === v);
   });
+  $('#rangeslider').addEventListener('change', () => send({range_km: Number($('#rangeslider').value)}));
+  $('#rangenum').addEventListener('input', () => {
+    const v = Number($('#rangenum').value);
+    if (v >= 5 && v <= 400) {
+      $('#rangeslider').value = String(Math.round(v)); $('#rangelbl').textContent = Math.round(v) + ' km';
+      cfg.range_km = Math.round(v); if (pick.el) pickDraw();
+      for (const b of $$('#rangepresets button')) b.classList.toggle('on', Number(b.dataset.range) === Math.round(v));
+    }
+  });
+  for (const b of $$('#rangepresets button')) b.onclick = () => {
+    const v = Number(b.dataset.range);
+    $('#rangeslider').value = String(v); $('#rangenum').value = String(v);
+    send({range_km: v});
+  };
+  for (const b of $$('[data-glow]')) b.onclick = () => send({sweep_glow: Number(b.dataset.glow)});
+
+  // Provider form events
+  $('#provadd').onclick = () => openProvForm(null);
+  $('#provcancel').onclick = () => { $('#provform').hidden = true; editingProvId = null; $('#provkey').value = ''; };
+  $('#provsave').onclick = () => submitProv(false);
+  $('#provsaveuse').onclick = () => submitProv(true);
+  $('#provclearkey').onclick = () => {
+    if (!confirm('Remover o token da fonte ADS-B salvo no radar?')) return;
+    send({feed_key: ''}); $('#provform').hidden = true;
+  };
+
+  // Map form events
+  $('#mapadd').onclick = () => openMapForm(null);
+  $('#mapcancel').onclick = () => { $('#mapform').hidden = true; editingMapId = null; $('#mapkey').value = ''; };
+  $('#mapsave').onclick = () => submitMap(false);
+  $('#mapsaveuse').onclick = () => submitMap(true);
+  $('#mapclearkey').onclick = () => {
+    if (!confirm('Remover o token do mapa salvo no radar?')) return;
+    send({map_key: ''}); $('#mapform').hidden = true;
+  };
+
   for (const el of $$('[data-time]')) el.addEventListener('change', () => {
     const [h, m] = el.value.split(':').map(Number);
     if (h >= 0 && m >= 0) send({[el.dataset.time]: h * 60 + m});
   });
-  for (const b of $$('[data-do]')) b.onclick = async () => { await ask('/api/do?' + b.dataset.do); status(); };
+  for (const b of $$('[data-do]')) b.onclick = async () => { await ask('/api/do?' + b.dataset.do); toast('Comando enviado'); status(); };
+  for (const b of $$('[data-post]')) b.onclick = async () => {
+    if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+    await ask(b.dataset.post, {method:'POST'}); toast('Feito'); setTimeout(load, 400);
+  };
+
+  // API tester
+  const DEF_VALS = {page:'weather', range:'120', brightness:'40', temp_unit:'0', wind_unit:'2', dist_unit:'0', press:'double', alert:'test', select:'TAM4546', refresh_s:'1', sweep:'toggle', map:'toggle', labels:'toggle', alerts:'off', clock:'toggle', metric:'on'};
+  $('#apiparam').onchange = () => { $('#apival').value = DEF_VALS[$('#apiparam').value] || ''; updateApiExamples(); };
+  $('#apival').oninput = updateApiExamples;
+  $('#apicopyurl').onclick = () => {
+    const p = $('#apiparam').value, v = $('#apival').value.trim();
+    copyText(`${location.origin}/api/do?${encodeURIComponent(p)}=${encodeURIComponent(v)}${cfg.api_key_set && key ? '&key=' + encodeURIComponent(key) : ''}`);
+  };
+  $('#apicopycurl').onclick = () => copyText($('#apicurl').textContent);
+  $('#copyha').onclick = () => copyText($('#haysnip').textContent);
+  $('#apitest').onclick = async () => {
+    const p = $('#apiparam').value, v = $('#apival').value.trim();
+    const out = $('#apiout'); out.hidden = false; out.textContent = 'Enviando…';
+    try {
+      const r = await ask(`/api/do?${encodeURIComponent(p)}=${encodeURIComponent(v)}`);
+      out.textContent = `HTTP ${r.status}\n${await r.text()}`;
+      status();
+    } catch (e) { out.textContent = 'Erro de conexão.'; }
+  };
+
   $('#keyset').onclick = async () => {
     const k = $('#keynew').value.trim();
-    if (!/^[A-Za-z0-9._-]{4,24}$/.test(k)) { $('#keystate').textContent = 'Use de 4 a 24 letras, dígitos, hífen, underline ou ponto.'; return; }
+    if (!/^[A-Za-z0-9._-]{4,24}$/.test(k)) { $('#keystate').textContent = 'Use de 4 a 24 letras, dígitos, hífen, sublinhado ou ponto.'; return; }
     await send({api_key: k});
     if (cfg.api_key_set) { rememberKey(k); $('#keynew').value = ''; }
   };
   $('#keyclear').onclick = async () => {
-    if (!confirm('Remover a chave de controle? Qualquer pessoa na rede local poderá alterar configurações.')) return;
+    if (!confirm('Remover a chave de controle? Qualquer dispositivo na rede local poderá alterar configurações.')) return;
     await send({api_key: ''}); if (!cfg.api_key_set) rememberKey('');
-  };
-  for (const b of $$('[data-post]')) b.onclick = async () => {
-    if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
-    await ask(b.dataset.post, {method:'POST'}); setTimeout(load, 400);
   };
   $('#keep').onclick = async () => {
     if (!confirm('Manter este firmware permanentemente?\n\nApós confirmar, reiniciar não voltará mais ao firmware anterior. Faça isso apenas quando tudo estiver funcionando bem.')) return;
-    await ask('/api/keep', {method:'POST'}); status();
+    await ask('/api/keep', {method:'POST'}); toast('Firmware confirmado'); status();
   };
   $('#fwgo').onclick = async () => {
     const f = $('#fwfile').files[0], msg = $('#fwmsg');
     if (!f) { msg.textContent = 'Escolha um arquivo .bin do RadarMASH primeiro.'; return; }
-    if (!confirm('Enviar ' + f.name + '?\n\nO firmware atual vira o fallback permanente no outro slot (substituindo o que estiver lá, incluindo o firmware original). O novo inicia em modo teste.')) return;
+    if (!confirm('Enviar ' + f.name + '?\n\nO firmware atual vira o reserva permanente no outro slot (substituindo o que estiver lá, incluindo o firmware original). O novo inicia em modo teste.')) return;
     $('#fwgo').disabled = true; msg.textContent = 'Enviando ' + Math.round(f.size / 1024) + ' KB… não desligue o radar.';
     try {
       const r = await ask('/ota', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:f});
@@ -598,6 +1375,10 @@ function build() {
       $('#homehint').textContent = 'Informe latitude (-90 a 90) e longitude (-180 a 180).'; return;
     }
     send({home_lat: lat, home_lon: lon, live: true});
+  };
+  $('#clearhome').onclick = () => {
+    if (!confirm('Limpar sua posição e voltar para tráfego de demonstração?')) return;
+    send({home_set: false, live: false});
   };
   $('#here').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(
       p => { pick.z = Math.max(pick.z, 13); pickMove(p.coords.latitude, p.coords.longitude, true); },
@@ -659,25 +1440,20 @@ async function status() {
   try {
     const s = await (await ask('/api/status')).json();
     const isSse = !!s.stream_active;
-    const modeLabel = !s.live ? 'DEMO' : isSse ? 'SSE AO VIVO' : 'HTTP POLL';
-    $('#modechip').textContent = modeLabel;
-    $('#modechip').className = 'chip ' + (!s.live ? '' : isSse ? 'live' : 'warn');
+    $('#modepill').textContent = !s.live ? 'DEMO' : isSse ? 'SSE AO VIVO' : 'HTTP POLL';
+    $('#modepill').className = 'pill ' + (!s.live ? '' : isSse ? 'sse' : 'poll');
     const healthy = !s.live || (s.feed_age_s >= 0 && s.feed_age_s <= Math.max(10, (cfg.refresh_s || 5) * 3));
-    $('#dot').className = 'dot ' + (healthy ? 'ok' : 'warn');
-
-    const bits = [s.live ? (s.aircraft + ' aeronaves' + (s.feed_age_s >= 0 ? ', dado há ' + s.feed_age_s + ' s' : ', aguardando dados')) : 'tráfego demo'];
-    if (s.live) bits.push(isSse ? 'SSE ativo' : 'HTTP polling');
-    if (s.feed_error) bits.push(s.feed_error);
-    if (s.map_missing > 0) bits.push(s.map_missing + ' tiles pendentes');
-    if (s.fps) bits.push(s.fps + ' FPS');
-    $('#status').textContent = bits.join(' · ');
+    $('#dot').className = 'dot ' + (healthy ? 'on' : '');
+    $('#hdrsummary').textContent = s.live
+      ? `${s.aircraft} aeronaves · há ${s.feed_age_s >= 0 ? s.feed_age_s + 's' : '—'} · ${s.fps || 0} q/s`
+      : `Demonstração · ${s.fps || 0} q/s`;
 
     $('#st-ac').textContent = s.aircraft ?? '—';
     $('#st-age').textContent = s.feed_age_s >= 0 ? s.feed_age_s + ' s' : '—';
     $('#st-mode').textContent = s.live ? (isSse ? 'SSE' : 'HTTP') : 'Demo';
     $('#st-mode').className = 'v ' + (isSse ? 'mint' : '');
-    $('#st-fps').textContent = s.fps ?? '—';
     $('#st-ev').textContent = s.feed_events ?? '—';
+    $('#st-fps').textContent = s.fps ?? '—';
     $('#st-err').textContent = s.feed_errors ?? '0';
     $('#st-err').className = 'v ' + ((s.feed_errors || 0) > 0 ? 'warn' : '');
     $('#failhint').textContent = s.fail_code ? `Última falha HTTP/SSE: código ${s.fail_code} (há ${s.fail_age_s} s)` : '';
@@ -685,9 +1461,9 @@ async function status() {
     if (s.device) {
       $('#device').hidden = false; $('#simnote').hidden = true;
       $('#hdrver').textContent = 'v' + s.version + (s.confirmed ? '' : ' • teste');
-      $('#fw').textContent = s.version + (s.confirmed ? ' (confirmado)' : ' (em teste)');
-      $('#parts').textContent = `rodando: ${s.running} · boot: ${s.boot} · fallback: ${s.other}`;
-      $('#net').textContent = s.wifi ? s.wifi + ' (' + s.rssi + ' dBm)' : 'não conectado';
+      $('#fw').textContent = s.version + (s.confirmed ? '' : ' (teste)');
+      $('#parts').textContent = `${s.running} · ini ${s.boot} · res ${s.other}`;
+      $('#net').textContent = s.wifi ? `${s.wifi} (${s.rssi} dBm)` : 'não conectado';
       $('#keeprow').hidden = !!s.confirmed;
       $('#bootnote').textContent = s.confirmed ? '' : 'Firmware em modo teste: reiniciar sem confirmar retorna ao slot anterior.';
       $('#st-heap').textContent = s.heap ? Math.round(s.heap / 1024) + ' KB' : '—';
@@ -702,9 +1478,11 @@ async function status() {
       $('#device').hidden = true; $('#simnote').hidden = false; $('#hdrver').textContent = 'simulador';
     }
     if (s.page) $('#pagenow').textContent = 'exibindo: ' + s.page + (s.night ? ' · noturno' : '');
-    if (s.range_km && document.activeElement !== $('[data-k="range_km"]')) $('[data-k="range_km"]').value = String(s.range_km);
+    if (s.range_km && document.activeElement !== $('#rangenum') && document.activeElement !== $('#rangeslider')) {
+      cfg.range_km = s.range_km; syncRangeUi(s.range_km);
+    }
   } catch (e) {
-    $('#status').textContent = 'Sem comunicação com o radar';
+    $('#hdrsummary').textContent = 'Sem comunicação';
     $('#dot').className = 'dot err';
   }
 }

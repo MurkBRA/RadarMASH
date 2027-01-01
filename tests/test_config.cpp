@@ -92,6 +92,30 @@ TEST(config_only_accepts_real_web_addresses) {
   CHECK(strcmp(c.feed_url, "http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}") == 0 && c.refresh_s == 1);
   CHECK(load(c, "{\"feed_url\":\"http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}\"}"));
   CHECK(strcmp(c.feed_url, "http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}") == 0);
+  CHECK(strcmp(c.feed_proto, "auto") == 0);
+  CHECK(load(c, "{\"feed_proto\":\"sse\"}") && strcmp(c.feed_proto, "sse") == 0);
+  CHECK(load(c, "{\"feed_proto\":\"ws\"}") && strcmp(c.feed_proto, "sse") == 0);   // unsupported protocol ignored
+  CHECK(load(c, "{\"feed_proto\":\"http\"}") && strcmp(c.feed_proto, "http") == 0);
+  // Feed/map API tokens: saved to disk JSON, never leaked to web-page JSON, spaces/newlines rejected.
+  CHECK(load(c, "{\"feed_auth\":\"x-api-key\",\"feed_key\":\"abc-123_XYZ\",\"map_key\":\"tok.999\"}"));
+  CHECK(strcmp(c.feed_auth, "x-api-key") == 0 && strcmp(c.feed_key, "abc-123_XYZ") == 0 && strcmp(c.map_key, "tok.999") == 0);
+  CHECK(load(c, "{\"feed_auth\":\"bad\",\"feed_key\":\"has space\",\"map_key\":\"bad\\nkey\"}"));
+  CHECK(strcmp(c.feed_auth, "x-api-key") == 0 && strcmp(c.feed_key, "abc-123_XYZ") == 0 && strcmp(c.map_key, "tok.999") == 0);
+  char web[CONFIG_JSON_MAX], disk[CONFIG_JSON_MAX];
+  CHECK(configToJson(c, web, sizeof web, false) > 0 && configToJson(c, disk, sizeof disk, true) > 0);
+  CHECK(strstr(web, "abc-123_XYZ") == nullptr && strstr(web, "tok.999") == nullptr);
+  CHECK(strstr(web, "\"feed_key_set\":true") != nullptr && strstr(web, "\"map_key_set\":true") != nullptr);
+  CHECK(strstr(disk, "\"feed_key\":\"abc-123_XYZ\"") != nullptr && strstr(disk, "\"map_key\":\"tok.999\"") != nullptr);
+  CHECK(load(c, "{\"feed_key\":\"\",\"map_key\":\"\"}") && c.feed_key[0] == 0 && c.map_key[0] == 0);
+  // Independent units survive round-trip and override legacy preset cleanly.
+  Config u;
+  CHECK(load(u, "{\"temp_unit\":0,\"wind_unit\":2,\"dist_unit\":1}"));
+  CHECK(u.set.units_split && u.set.temp_unit == TempUnit::C && u.set.wind_unit == WindUnit::Knots && u.set.dist_unit == DistUnit::Mi);
+  CHECK(useMiles(u.set));
+  std::string uj = dump(u);
+  Config u2;
+  CHECK(configFromJson(uj.data(), uj.size(), u2));
+  CHECK(u2.set.units_split && u2.set.temp_unit == TempUnit::C && u2.set.wind_unit == WindUnit::Knots && u2.set.dist_unit == DistUnit::Mi);
 }
 
 TEST(config_sweep_speed_and_map_detail) {

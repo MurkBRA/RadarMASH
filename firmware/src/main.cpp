@@ -52,7 +52,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.5.0-murk.1"
+#define FW_VERSION "0.5.0-murk.2"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -370,6 +370,11 @@ static int refresh_s = 5;
 static int feed_count = -1, feed_errors = 0, feed_failing = 0, lookups = 0;
 static uint32_t feed_ok_ms = 0;
 static String feed_url = FEED_ADSB_FI;              // swapped between the two built-in feeds when one stops answering
+static char feed_proto_cfg[8] = "auto";             // "auto", "http", or "sse"
+static char feed_auth_cfg[16] = "none";             // "none", "x-api-key", "bearer", "api-auth", "rapidapi", "query"
+static char feed_key_cfg[97] = "";                  // optional ADS-B token/API key (never exposed in JSON)
+static char map_key_cfg[97] = "";                   // optional map tile token/API key (never exposed in JSON)
+static volatile bool raw_tiles_dirty = false;
 static bool include_ground = false;
 static Aircraft *fresh = nullptr;                   // the feed task's working list (in PSRAM when there is some)
 
@@ -404,9 +409,27 @@ static void closeLink() {
   link_open = false;
 }
 
+static String urlHostOnly(const String &url) {
+  int start = url.indexOf("://");
+  if (start < 0) return String();
+  start += 3;
+  int slash = url.indexOf('/', start);
+  String auth = slash < 0 ? url.substring(start) : url.substring(start, slash);
+  int colon = auth.indexOf(':');
+  return colon >= 0 ? auth.substring(0, colon) : auth;
+}
+
+static uint32_t authHash(const char *mode, const char *secret) {
+  uint32_t h = 2166136261u;
+  for (const char *p = mode ? mode : ""; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+  h = (h ^ 0xFFu) * 16777619u;
+  for (const char *p = secret ? secret : ""; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+  return h;
+}
+
 // Sends a request and returns the HTTP code, or less than 1 if there was no answer. The caller reads all of the reply and
 // then calls doneLink(true), or doneLink(false) if it did not: what is left of one reply must not be taken for the next.
-static int getLink(const String &url) {
+static int getLink(const String &url, const char *auth_mode = nullptr, const char *auth_key = nullptr) {
   int slash = url.indexOf('/', url.indexOf("://") + 3);
   String site = slash < 0 ? url : url.substring(0, slash);
   bool secured = url.startsWith("https://");
@@ -424,7 +447,18 @@ static int getLink(const String &url) {
     HTTPClient &http = kept_link->http;
     http.setUserAgent(USER_AGENT);
     http.setConnectTimeout(8000); http.setTimeout(8000);
-    int code = (secured ? http.begin(kept_link->tls, url) : http.begin(plain_client, url)) ? http.GET() : -100;
+    bool begun = secured ? http.begin(kept_link->tls, url) : http.begin(plain_client, url);
+    if (begun && auth_mode && auth_key && auth_key[0]) {
+      if (strcmp(auth_mode, "x-api-key") == 0) http.addHeader("X-Api-Key", auth_key);
+      else if (strcmp(auth_mode, "bearer") == 0) http.addHeader("Authorization", String("Bearer ") + auth_key);
+      else if (strcmp(auth_mode, "api-auth") == 0) http.addHeader("api-auth", auth_key);
+      else if (strcmp(auth_mode, "rapidapi") == 0) {
+        http.addHeader("X-RapidAPI-Key", auth_key);
+        String h = urlHostOnly(url);
+        if (h.length()) http.addHeader("X-RapidAPI-Host", h);
+      }
+    }
+    int code = begun ? http.GET() : -100;
     if (code > 0 || !again) return code;
     closeLink();                                     // the site had closed the kept one: once more, with a new one
   }
@@ -435,8 +469,8 @@ static void doneLink(bool all_read) {
   if (!all_read || !kept_link->site.startsWith("https://") || !kept_link->http.connected()) closeLink();
 }
 
-static bool httpsGet(const String &url, String &body) {
-  int code = getLink(url);
+static bool httpsGet(const String &url, String &body, const char *auth_mode = nullptr, const char *auth_key = nullptr) {
+  int code = getLink(url, auth_mode, auth_key);
   bool ok = code == 200 || code == 404;             // 404 is the route service's "unknown callsign"
   if (ok) body = kept_link->http.getString();
   if (!ok || !body.length()) { fail_code = code == 200 ? -200 : code; fail_ms = millis() | 1; }
@@ -471,33 +505,46 @@ static void applyParsedFeed(int n, double lat, double lon, const String &url_bef
   feed_count = n; feed_ok_ms = millis(); feed_failing = 0;
 }
 
-static bool isSseUrl(const String &url) {
+static bool useSseFor(const String &url, const char *proto) {
+  if (strcmp(proto, "http") == 0) return false;
+  if (strcmp(proto, "sse") == 0) return url.startsWith("http://");
   return url.startsWith("http://") && url.indexOf("/stream") >= 0;
 }
 static String substituteFeedUrl(const String &tmpl, double lat, double lon, int nm, int every_s, bool add_interval) {
   String url = tmpl;
   url.replace("{lat}", String(lat, 4)); url.replace("{lon}", String(lon, 4)); url.replace("{nm}", String(nm));
-  if (add_interval && url.indexOf("interval=") < 0) {
+  if (add_interval && url.indexOf("interval=") < 0 && url.indexOf("/stream") >= 0) {
     url += (url.indexOf('?') >= 0 ? "&interval=" : "?interval=") + String(constrain(every_s, 1, 30));
   }
   return url;
 }
 static String fallbackPollUrl(const String &sse_tmpl) {
   String fb = sse_tmpl;
-  int p = fb.indexOf("/v2/stream/");
-  if (p < 0) return String();
-  fb.replace("/v2/stream/", "/v2/point/");
-  int q = fb.indexOf('?');
-  if (q >= 0) fb.remove(q);
+  if (fb.indexOf("/v2/stream/") >= 0) {
+    fb.replace("/v2/stream/", "/v2/point/");
+    int q = fb.indexOf('?');
+    if (q >= 0) fb.remove(q);
+  }
   return fb;
 }
 
 static void pollFeedUrl(const String &url_tmpl) {
   double lat, lon; int nm, limit; bool ground;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); ground = include_ground; }
+  char auth_mode[16], auth_key[97];
+  {
+    Lock lock;
+    lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm());
+    limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); ground = include_ground;
+    snprintf(auth_mode, sizeof auth_mode, "%s", feed_auth_cfg);
+    snprintf(auth_key, sizeof auth_key, "%s", feed_key_cfg);
+  }
   String url = substituteFeedUrl(url_tmpl, lat, lon, nm, refresh_s, false);
+  if (url.indexOf("{key}") >= 0) {
+    if (!auth_key[0]) { applyParsedFeed(-1, lat, lon, url_tmpl); return; }
+    url.replace("{key}", auth_key);
+  }
   String body;
-  int n = httpsGet(url, body) ? parseAircraft(body.c_str(), body.length(), lat, lon, ground, fresh, limit) : -1;
+  int n = httpsGet(url, body, auth_mode, auth_key) ? parseAircraft(body.c_str(), body.length(), lat, lon, ground, fresh, limit) : -1;
   body = String();
   applyParsedFeed(n, lat, lon, url_tmpl);
 }
@@ -518,6 +565,8 @@ static size_t sse_line_cap = 0, sse_line_len = 0;
 static char sse_hdr[256];
 static size_t sse_hdr_len = 0;
 static String sse_cur_url = "";
+static char sse_cur_proto[8] = "auto";
+static uint32_t sse_cur_auth_hash = 0;
 static double sse_lat = 0, sse_lon = 0;
 static int sse_nm = 0, sse_refresh_s = 0, sse_limit = 0;
 static bool sse_ground = false, feed_is_sse = false;
@@ -568,8 +617,19 @@ static bool openSse(const String &url_tmpl) {
   closeSse();
   if (!sse_line || !sse_line_cap) return false;
   double lat, lon; int nm, limit, every; bool ground;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; }
+  char auth_mode[16], auth_key[97];
+  {
+    Lock lock;
+    lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm());
+    limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground;
+    snprintf(auth_mode, sizeof auth_mode, "%s", feed_auth_cfg);
+    snprintf(auth_key, sizeof auth_key, "%s", feed_key_cfg);
+  }
   String full = substituteFeedUrl(url_tmpl, lat, lon, nm, every, true);
+  if (full.indexOf("{key}") >= 0) {
+    if (!auth_key[0]) return false;
+    full.replace("{key}", auth_key);
+  }
   String host, path; uint16_t port = 80;
   if (!parseHttpUrl(full, host, port, path)) return false;
   sse_client.setTimeout(1000);
@@ -580,7 +640,14 @@ static bool openSse(const String &url_tmpl) {
   }
   sse_client.setNoDelay(true);
   String req = "GET " + path + " HTTP/1.1\r\nHost: " + host + (port != 80 ? ":" + String(port) : "") +
-               "\r\nAccept: text/event-stream\r\nCache-Control: no-cache\r\nUser-Agent: " USER_AGENT "\r\nConnection: close\r\n\r\n";
+               "\r\nAccept: text/event-stream\r\nCache-Control: no-cache\r\nUser-Agent: " USER_AGENT;
+  if (auth_key[0]) {
+    if (strcmp(auth_mode, "x-api-key") == 0) req += "\r\nX-Api-Key: " + String(auth_key);
+    else if (strcmp(auth_mode, "bearer") == 0) req += "\r\nAuthorization: Bearer " + String(auth_key);
+    else if (strcmp(auth_mode, "api-auth") == 0) req += "\r\napi-auth: " + String(auth_key);
+    else if (strcmp(auth_mode, "rapidapi") == 0) req += "\r\nX-RapidAPI-Key: " + String(auth_key) + "\r\nX-RapidAPI-Host: " + host;
+  }
+  req += "\r\nConnection: close\r\n\r\n";
   if (sse_client.print(req) == 0) { closeSse(); fail_code = -2; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
   uint32_t deadline = millis() + 4000UL;
   if (!sseReadLineTimeout(sse_hdr, sizeof sse_hdr, deadline)) { closeSse(); fail_code = -3; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
@@ -603,7 +670,9 @@ static bool openSse(const String &url_tmpl) {
     if (h.startsWith("transfer-encoding:") && h.indexOf("chunked") >= 0) chunked = true;
   }
   if (!is_event_stream) { closeSse(); fail_code = -6; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
-  sse_cur_url = url_tmpl; sse_lat = lat; sse_lon = lon; sse_nm = nm; sse_refresh_s = every; sse_limit = limit; sse_ground = ground;
+  sse_cur_url = url_tmpl; snprintf(sse_cur_proto, sizeof sse_cur_proto, "%s", feed_proto_cfg);
+  sse_cur_auth_hash = authHash(auth_mode, auth_key);
+  sse_lat = lat; sse_lon = lon; sse_nm = nm; sse_refresh_s = every; sse_limit = limit; sse_ground = ground;
   sse_chunked = chunked; sse_chunk_left = 0; sse_chunk_need_crlf = false; sse_skip_line = false;
   sse_line_len = 0; sse_hdr_len = 0; sse_last_rx_ms = millis(); sse_active = true;
   Lock lock; feed_is_sse = true;
@@ -637,10 +706,10 @@ static void sseConsumeByte(uint8_t b) {
 }
 
 // Returns 1 while healthy, 0 on network disconnect/timeout (backoff before retry), -1 if settings changed (reconnect right away).
-static int tickSse(const String &url_now) {
-  double lat, lon; int nm, limit, every; bool ground;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; }
-  if (url_now != sse_cur_url || lat != sse_lat || lon != sse_lon || nm != sse_nm || every != sse_refresh_s || limit != sse_limit || ground != sse_ground) return -1;
+static int tickSse(const String &url_now, const char *proto_now) {
+  double lat, lon; int nm, limit, every; bool ground; uint32_t ah;
+  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; ah = authHash(feed_auth_cfg, feed_key_cfg); }
+  if (url_now != sse_cur_url || strcmp(proto_now, sse_cur_proto) != 0 || ah != sse_cur_auth_hash || lat != sse_lat || lon != sse_lon || nm != sse_nm || every != sse_refresh_s || limit != sse_limit || ground != sse_ground) return -1;
   uint32_t rx_budget = millis() + 250UL;
   while (sse_client.available() && (int32_t)(millis() - rx_budget) < 0) {
     int ch = sse_client.read();
@@ -978,6 +1047,12 @@ struct DeviceTiles : TileSource {
     for (RawTile &r : raw_tiles) if (r.data && r.z == z && r.x == x && r.y == y) { t = &r; break; }
     if (!t) {
       String url = map_url;
+      String mkey;
+      { Lock lock; mkey = map_key_cfg; }
+      if (url.indexOf("{key}") >= 0) {
+        if (!mkey.length()) { map_tiles_failed++; return nullptr; }
+        url.replace("{key}", mkey);
+      }
       url.replace("{z}", String(z)); url.replace("{x}", String(x)); url.replace("{y}", String(y)); url.replace("{s}", "a");
       uint8_t *data = nullptr; int len = 0;
       bool cached = false, keep;
@@ -1017,10 +1092,15 @@ static bool mapSetup() {
 
 // Rebuild the map when home, range, style or source changes, and retry now and then while tiles are missing.
 static void updateMap() {
-  double lat, lon; float range; MapStyle style; bool want; int detail;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; range = radar.range_km; style = radar.set.map_style; want = radar.set.map; detail = radar.set.map_detail; }
+  if (raw_tiles_dirty) {
+    raw_tiles_dirty = false;
+    for (RawTile &r : raw_tiles) { if (r.data) { heap_caps_free(r.data); r.data = nullptr; } }
+    raw_next = 0; map_built_for = "";
+  }
+  double lat, lon; float range; MapStyle style; bool want; int detail; uint32_t mkh;
+  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; range = radar.range_km; style = radar.set.map_style; want = radar.set.map; detail = radar.set.map_detail; mkh = authHash("m", map_key_cfg); }
   if (!want || !mapSetup()) return;
-  String key = String(lat, 4) + "," + String(lon, 4) + "," + String(range, 0) + "," + String((int)style) + "," + String(detail) + "," + map_url;
+  String key = String(lat, 4) + "," + String(lon, 4) + "," + String(range, 0) + "," + String((int)style) + "," + String(detail) + "," + map_url + "," + String(mkh);
   if (key == map_built_for && (map_missing == 0 || millis() - map_built_ms < 60000)) return;   // be gentle on the tile server
   int missing = composeMap(*map_back, device_tiles, lat, lon, range, style, detail);
   Lock lock;
@@ -1148,9 +1228,9 @@ static void feedTask(void *) {
     uint32_t began = millis();
     if (link_wanted) { closeSse(); closeLink(); vTaskDelay(pdMS_TO_TICKS(100)); continue; }
     if (fresh && route_cache && live_mode && WiFi.status() == WL_CONNECTED) {
-      String url_now;
-      { Lock lock; url_now = feed_url; }
-      if (isSseUrl(url_now)) {
+      String url_now; char proto_now[8];
+      { Lock lock; url_now = feed_url; snprintf(proto_now, sizeof proto_now, "%s", feed_proto_cfg); }
+      if (useSseFor(url_now, proto_now)) {
         if (!aux_last_ms || millis() - aux_last_ms >= 5000UL) {
           updateMap(); fetchOneLogo(); lookupZone(); watchWorld(); aux_last_ms = millis();
         }
@@ -1165,7 +1245,7 @@ static void feedTask(void *) {
           }
         }
         if (sse_active) {
-          int st = tickSse(url_now);
+          int st = tickSse(url_now, proto_now);
           if (st == 1) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
           closeSse();
           sse_retry_at_ms = st < 0 ? millis() : millis() + (uint32_t)constrain(refresh_s, 2, 10) * 1000UL;
@@ -1685,6 +1765,8 @@ static void applyConfig() {                         // caller holds the lock (or
   // The weather service is only asked when something needs it: the clock's zone, the weather page or dimming by the sun.
   zone_wanted = cfg.home_set && (cfg.utc_auto || cfg.set.page_weather || cfg.night == 1); zone_lat = cfg.home_lat; zone_lon = cfg.home_lon;
   pages.wx_wanted = zone_wanted; pages.units = cfg.units; pages.overhead_km = cfg.overhead_km;
+  pages.units_split = cfg.set.units_split; pages.temp_unit = cfg.set.temp_unit;
+  pages.wind_unit = cfg.set.wind_unit; pages.dist_unit = cfg.set.dist_unit;
   snprintf(pages.airport, sizeof pages.airport, "%s", cfg.board_airport);
   snprintf(api_key_now, sizeof api_key_now, "%s", cfg.api_key);
   snprintf(visitor_types, sizeof visitor_types, "%s", cfg.visitor_types);
@@ -1697,7 +1779,12 @@ static void applyConfig() {                         // caller holds the lock (or
   radar.range_km = cfg.range_km;
   refresh_s = cfg.refresh_s; include_ground = cfg.include_ground; verify_certs = cfg.verify_certs;
   feed_url = cfg.feed_url;                          // (also undoes any automatic swap to the other feed)
+  snprintf(feed_proto_cfg, sizeof feed_proto_cfg, "%s", cfg.feed_proto);
+  snprintf(feed_auth_cfg, sizeof feed_auth_cfg, "%s", cfg.feed_auth);
+  snprintf(feed_key_cfg, sizeof feed_key_cfg, "%s", cfg.feed_key);
+  if (map_url != cfg.map_url || strcmp(map_key_cfg, cfg.map_key) != 0) raw_tiles_dirty = true;
   map_url = cfg.map_url;
+  snprintf(map_key_cfg, sizeof map_key_cfg, "%s", cfg.map_key);
   if (logo_url != cfg.logo_url) { logo_url = cfg.logo_url; device_logos.forgetAll(); }   // a different source: start again
   snprintf(map_credit, sizeof map_credit, "%s", cfg.map_credit);
   snprintf(radar.map_credit, sizeof radar.map_credit, "%s", cfg.map_credit);
@@ -1857,7 +1944,7 @@ static void hStatus() {
   j += ",\"running\":\"" + String(running_p->label) + "\",\"running_state\":" + String(runningState());
   j += ",\"boot\":\"" + String(b ? b->label : "?") + "\",\"other\":\"" + String(other_p ? other_p->label : "none") + "\",\"arm_err\":" + String((int)arm_err);
   j += ",\"frame_ms\":" + String(frame_ms) + ",\"frames\":" + String(frames) + ",\"brightness\":" + String(brightness);
-  j += ",\"feed_count\":" + String(feed_count) + ",\"feed_errors\":" + String(feed_errors) + ",\"feed_mode\":\"" + String(feed_is_sse ? "sse" : "poll") + "\",\"stream_active\":" + String(feed_is_sse ? "true" : "false") + ",\"feed_events\":" + String(sse_events) + ",\"lookups\":" + String(lookups) + ",\"second_opinions\":" + String(second_opinions) + ",\"routes_rejected\":" + String(routes_rejected);
+  j += ",\"feed_count\":" + String(feed_count) + ",\"feed_errors\":" + String(feed_errors) + ",\"feed_mode\":\"" + String(feed_is_sse ? "sse" : "poll") + "\",\"feed_proto\":\"" + String(feed_proto_cfg) + "\",\"feed_auth\":\"" + String(feed_auth_cfg) + "\",\"feed_key_set\":" + String(feed_key_cfg[0] ? "true" : "false") + ",\"map_key_set\":" + String(map_key_cfg[0] ? "true" : "false") + ",\"stream_active\":" + String(feed_is_sse ? "true" : "false") + ",\"feed_events\":" + String(sse_events) + ",\"lookups\":" + String(lookups) + ",\"second_opinions\":" + String(second_opinions) + ",\"routes_rejected\":" + String(routes_rejected);
   j += ",\"home_set\":" + String(cfg.home_set ? "true" : "false") + ",\"wifi_saved\":" + String(known.count ? "true" : "false");
   j += ",\"wifi\":\"" + String(WiFi.status() == WL_CONNECTED ? net_esc : "") + "\",\"portal\":" + String(portal ? "true" : "false") + ",\"ap\":\"" + String(ap_name) + "\"";
   j += ",\"map\":" + String(radar.map ? "true" : "false") + ",\"map_zoom\":" + String(map_front ? map_front->zoom : -1);

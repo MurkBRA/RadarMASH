@@ -11,9 +11,11 @@ namespace rm {
 
 Config::Config() {
   snprintf(feed_url, sizeof feed_url, "%s", FEED_ADSB_FI);
+  snprintf(feed_proto, sizeof feed_proto, "auto");
+  snprintf(feed_auth, sizeof feed_auth, "none");
   snprintf(map_url, sizeof map_url, "%s", MAP_OSM);
   snprintf(map_credit, sizeof map_credit, "%s", "(c) OpenStreetMap");
-  logo_url[0] = 0; board_airport[0] = 0; api_key[0] = 0;
+  feed_key[0] = 0; map_key[0] = 0; logo_url[0] = 0; board_airport[0] = 0; api_key[0] = 0;
   snprintf(visitor_types, sizeof visitor_types, "%s", VISITOR_TYPES);
 }
 
@@ -51,14 +53,28 @@ size_t configToJson(const Config &c, char *out, size_t n, bool for_saving) {
   o.add("\"verify_certs\":%s,\"utc_auto\":%s,\"utc_offset_min\":%d,", c.verify_certs ? "true" : "false", c.utc_auto ? "true" : "false", (int)c.utc_offset_min);
   o.str("font", FONTS[c.set.font < FONT_COUNT ? c.set.font : 0].id);
   o.str("feed_url", c.feed_url);
+  o.str("feed_proto", c.feed_proto);
+  o.str("feed_auth", c.feed_auth);
   o.str("map_url", c.map_url);
   o.str("map_credit", c.map_credit);
   o.str("logo_url", c.logo_url);
   o.add("\"night\":%d,\"night_brightness\":%d,\"night_start_min\":%d,\"night_end_min\":%d,", (int)c.night, (int)c.night_brightness, (int)c.night_start_min, (int)c.night_end_min);
-  o.add("\"units\":%d,\"page_cycle_s\":%d,\"overhead_km\":%.1f,", (int)c.units, (int)c.page_cycle_s, (double)c.overhead_km);
+  o.add("\"units\":%d,\"units_split\":%s,\"temp_unit\":%d,\"wind_unit\":%d,\"dist_unit\":%d,",
+        (int)c.units, c.set.units_split ? "true" : "false",
+        (int)effTempUnit(c.units, c.set.units_split, c.set.temp_unit),
+        (int)effWindUnit(c.units, c.set.units_split, c.set.wind_unit),
+        (int)effDistUnit(c.units, c.set.units_split, c.set.dist_unit));
+  o.add("\"page_cycle_s\":%d,\"overhead_km\":%.1f,", (int)c.page_cycle_s, (double)c.overhead_km);
   o.str("board_airport", c.board_airport);
   o.str("visitor_types", c.visitor_types);
-  if (for_saving) o.str("api_key", c.api_key); else o.add("\"api_key_set\":%s,", c.api_key[0] ? "true" : "false");
+  if (for_saving) {
+    o.str("api_key", c.api_key);
+    o.str("feed_key", c.feed_key);
+    o.str("map_key", c.map_key);
+  } else {
+    o.add("\"api_key_set\":%s,\"feed_key_set\":%s,\"map_key_set\":%s,",
+          c.api_key[0] ? "true" : "false", c.feed_key[0] ? "true" : "false", c.map_key[0] ? "true" : "false");
+  }
   if (!o.ok || o.used + 1 >= n) { out[0] = 0; return 0; }
   out[o.used - 1] = '}';                                // replace the last comma
   out[o.used] = 0;
@@ -85,6 +101,19 @@ static void getUrl(json::Span obj, const char *key, char *out, size_t n) {
   if (!json::member(obj, key, v) || !json::string(v, buf, sizeof buf)) return;
   size_t len = strlen(buf);
   if (len >= n || (strncmp(buf, "https://", 8) != 0 && strncmp(buf, "http://", 7) != 0) || strchr(buf, ' ')) return;
+  memcpy(out, buf, len + 1);
+}
+
+static void getSecret(json::Span obj, const char *key, char *out, size_t n) {
+  json::Span v;
+  char buf[128];
+  if (!json::member(obj, key, v) || !json::string(v, buf, sizeof buf)) return;
+  size_t len = strlen(buf);
+  if (len >= n) return;
+  for (size_t i = 0; i < len; i++) {
+    unsigned char ch = (unsigned char)buf[i];
+    if (ch < 0x21 || ch > 0x7E) return;                // no spaces, CR/LF, or control chars in HTTP headers/tokens
+  }
   memcpy(out, buf, len + 1);
 }
 
@@ -127,7 +156,22 @@ bool configFromJson(const char *text, size_t len, Config &c) {
     if (i >= 0) c.set.font = (uint8_t)i;                    // a font this build does not have: keep the current one
   }
   getUrl(root, "feed_url", c.feed_url, sizeof c.feed_url);
+  if (json::member(root, "feed_proto", v)) {
+    char pbuf[16];
+    if (json::string(v, pbuf, sizeof pbuf) &&
+        (strcmp(pbuf, "auto") == 0 || strcmp(pbuf, "http") == 0 || strcmp(pbuf, "sse") == 0))
+      snprintf(c.feed_proto, sizeof c.feed_proto, "%s", pbuf);
+  }
+  if (json::member(root, "feed_auth", v)) {
+    char abuf[24];
+    if (json::string(v, abuf, sizeof abuf) &&
+        (strcmp(abuf, "none") == 0 || strcmp(abuf, "x-api-key") == 0 || strcmp(abuf, "bearer") == 0 ||
+         strcmp(abuf, "api-auth") == 0 || strcmp(abuf, "rapidapi") == 0 || strcmp(abuf, "query") == 0))
+      snprintf(c.feed_auth, sizeof c.feed_auth, "%s", abuf);
+  }
+  getSecret(root, "feed_key", c.feed_key, sizeof c.feed_key);
   getUrl(root, "map_url", c.map_url, sizeof c.map_url);
+  getSecret(root, "map_key", c.map_key, sizeof c.map_key);
   if (json::member(root, "logo_url", v)) {
     char buf[8];
     if (json::string(v, buf, sizeof buf) && !buf[0]) c.logo_url[0] = 0;          // an empty string turns logos off
@@ -137,7 +181,39 @@ bool configFromJson(const char *text, size_t len, Config &c) {
   if (getNum(root, "night_brightness", 1, 100, d)) c.night_brightness = (uint8_t)d;
   if (getNum(root, "night_start_min", 0, 1439, d)) c.night_start_min = (int16_t)d;
   if (getNum(root, "night_end_min", 0, 1439, d)) c.night_end_min = (int16_t)d;
-  if (getNum(root, "units", 0, (int)Units::Count - 1, d)) c.units = (Units)(int)d;
+  if (getNum(root, "units", 0, (int)Units::Count - 1, d)) {
+    c.units = (Units)(int)d;
+    c.set.units = c.units;
+    c.set.temp_unit = c.units == Units::Imperial ? TempUnit::F : TempUnit::C;
+    c.set.wind_unit = c.units == Units::MetricKmh ? WindUnit::Kmh : c.units == Units::MetricKnots ? WindUnit::Knots : WindUnit::Mph;
+    c.set.dist_unit = c.units == Units::Imperial ? DistUnit::Mi : DistUnit::Km;
+    c.set.units_split = false;
+  }
+  bool split_any = false;
+  getBool(root, "units_split", split_any);
+  bool has_t = getNum(root, "temp_unit", 0, (int)TempUnit::Count - 1, d);
+  if (has_t) c.set.temp_unit = (TempUnit)(int)d;
+  bool has_w = false;
+  {
+    double dw;
+    if (getNum(root, "wind_unit", 0, (int)WindUnit::Count - 1, dw)) { c.set.wind_unit = (WindUnit)(int)dw; has_w = true; }
+  }
+  bool has_d = false;
+  {
+    double dd;
+    if (getNum(root, "dist_unit", 0, (int)DistUnit::Count - 1, dd)) { c.set.dist_unit = (DistUnit)(int)dd; has_d = true; }
+  }
+  if (split_any || has_t || has_w || has_d) {
+    // Only mark split if the caller sent an individual unit key without legacy "units", or explicitly set units_split=true.
+    if (split_any || !json::member(root, "units", v)) {
+      c.set.units_split = true;
+      if (c.set.temp_unit == TempUnit::F && c.set.wind_unit == WindUnit::Mph && c.set.dist_unit == DistUnit::Mi) c.units = Units::Imperial;
+      else if (c.set.temp_unit == TempUnit::C && c.set.wind_unit == WindUnit::Kmh && c.set.dist_unit == DistUnit::Km) c.units = Units::MetricKmh;
+      else if (c.set.temp_unit == TempUnit::C && c.set.wind_unit == WindUnit::Mph && c.set.dist_unit == DistUnit::Km) c.units = Units::MetricMph;
+      else if (c.set.temp_unit == TempUnit::C && c.set.wind_unit == WindUnit::Knots && c.set.dist_unit == DistUnit::Km) c.units = Units::MetricKnots;
+      c.set.units = c.units;
+    }
+  }
   if (getNum(root, "page_cycle_s", 0, 3600, d)) c.page_cycle_s = (uint16_t)(d > 0 && d < 5 ? 5 : d);   // faster than that is a strobe
   if (getNum(root, "overhead_km", 0.5, 50, d)) c.overhead_km = (float)d;
   // Short codes: letters and digits, made capitals; anything else in them and the whole value is ignored.

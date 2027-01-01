@@ -16,11 +16,18 @@ namespace rm {
 // Which silhouette to draw. Chosen from what the data feed says about the aircraft.
 enum class Shape : uint8_t { Unknown, Light, Narrow, Wide, Heli, Military };
 enum class Units : uint8_t { MetricKmh, MetricMph, MetricKnots, Imperial, Count };   // C km/h, C mph, C knots, F mph
+enum class TempUnit : uint8_t { C, F, Count };
+enum class WindUnit : uint8_t { Kmh, Mph, Knots, Count };
+enum class DistUnit : uint8_t { Km, Mi, Count };
 
-
-// Distances are in miles for Units::Imperial and km otherwise. Heights and speeds are a switch of their own
-// (Settings::metric), because flight levels and knots are what aircraft use whatever the country.
+// Distances are in miles for Units::Imperial (or dist_unit == Mi when units_split) and km otherwise. Heights and speeds
+// are a switch of their own (Settings::metric), because flight levels and knots are what aircraft use whatever the country.
 inline bool imperialUnits(Units u) { return u == Units::Imperial; }
+inline TempUnit effTempUnit(Units u, bool split, TempUnit t) { return split ? t : (u == Units::Imperial ? TempUnit::F : TempUnit::C); }
+inline WindUnit effWindUnit(Units u, bool split, WindUnit w) {
+  return split ? w : (u == Units::MetricKmh ? WindUnit::Kmh : u == Units::MetricKnots ? WindUnit::Knots : WindUnit::Mph);
+}
+inline DistUnit effDistUnit(Units u, bool split, DistUnit d) { return split ? d : (u == Units::Imperial ? DistUnit::Mi : DistUnit::Km); }
 inline int altitudeMeters(int altitude_ft) { return (int)lroundf(altitude_ft * 0.3048f); }
 inline int speedKmh(float speed_kt) { return (int)lroundf(speed_kt * 1.852f); }
 inline int distanceMiles(float distance_km) { return (int)lroundf(distance_km * 0.621371192f); }
@@ -57,7 +64,11 @@ struct Aircraft {
 
 // Everything a user can switch on or off. The web settings page will read and write this.
 struct Settings {
-  Units units = Units::MetricKmh;   // the weather page's units; here they decide km or miles (a copy of Config::units)
+  Units units = Units::MetricKmh;   // legacy combined weather units; kept for backward compatibility
+  bool units_split = false;         // true when temp_unit, wind_unit, or dist_unit are selected independently
+  TempUnit temp_unit = TempUnit::C;
+  WindUnit wind_unit = WindUnit::Kmh;
+  DistUnit dist_unit = DistUnit::Km;
   bool sweep = true;          // rotating sweep and its trail
   bool rings = true;          // range rings and axes
   bool labels = true;         // callsign next to each aircraft
@@ -138,6 +149,8 @@ constexpr float RANGES_KM[] = {10, 20, 40, 80, 160};   // the zoom levels a long
 constexpr float AUTO_RANGE_MAX_KM = 80;   // how far out "the range follows the nearest aircraft" looks
 
 struct PageData;                          // see pages.h
+
+inline bool useMiles(const Settings &s) { return effDistUnit(s.units, s.units_split, s.dist_unit) == DistUnit::Mi; }
 
 struct Radar {
   Settings set;

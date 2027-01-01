@@ -580,7 +580,7 @@ void Radar::layoutLabels() const {
   uint32_t key = 2166136261u;
   auto mixin = [&key](uint32_t v) { key = (key ^ v) * 16777619u; };
   mixin(now_ms); mixin((uint32_t)count); mixin((uint32_t)selected); mixin((uint32_t)(range_km * 16)); mixin(set.font);
-  mixin((uint32_t)set.units);
+  mixin((uint32_t)set.units ^ ((uint32_t)set.units_split << 4) ^ ((uint32_t)set.temp_unit << 5) ^ ((uint32_t)set.wind_unit << 6) ^ ((uint32_t)set.dist_unit << 8));
   mixin((set.labels ? 1u : 0) | (set.altitude ? 2u : 0) | (set.tag ? 4u : 0) | (set.tag_route ? 8u : 0) | (set.tag_type ? 16u : 0) |
         (set.tag_level ? 32u : 0) | (set.tag_speed ? 64u : 0) | (set.declutter ? 128u : 0) | (set.logos ? 256u : 0) | (set.card ? 512u : 0) |
         (set.clock && clock_min >= 0 ? 1024u : 0) | (alert[0] ? 2048u : 0) | (set.type_names ? 4096u : 0) | (set.metric ? 8192u : 0));
@@ -840,7 +840,7 @@ HOT void Radar::draw(Canvas &c) const {
     c.line(CENTRE, CENTRE, CENTRE + sinf(t) * RADAR_RADIUS, CENTRE - cosf(t) * RADAR_RADIUS, COL_SWEEP);
   }
   char label[20];
-  if (imperialUnits(set.units)) snprintf(label, sizeof label, "%d mi", distanceMiles(range_km));
+  if (useMiles(set)) snprintf(label, sizeof label, "%d mi", distanceMiles(range_km));
   else snprintf(label, sizeof label, "%d km", (int)range_km);
   c.text((int)CENTRE + 5, (int)(CENTRE - RADAR_RADIUS) + 6, label, 1, COL_TEXT_DIM);
   c.text((int)CENTRE - 11, (int)(CENTRE - RADAR_RADIUS) + 6, "N", 1, COL_TEXT_DIM);

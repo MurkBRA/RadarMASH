@@ -199,11 +199,20 @@ static void drawSky(Canvas &c, Sky k, float x, float y, float s) {
   }
 }
 
-static int showTemp(float c, Units u) { return (int)lroundf(u == Units::Imperial ? c * 9.0f / 5.0f + 32.0f : c); }
-static int showWind(float kmh, Units u) {
-  return (int)lroundf(u == Units::MetricKmh ? kmh : u == Units::MetricKnots ? kmh * 0.539957f : kmh * 0.621371f);
+static int showTemp(float c, const PageData &d) {
+  return (int)lroundf(effTempUnit(d.units, d.units_split, d.temp_unit) == TempUnit::F ? c * 9.0f / 5.0f + 32.0f : c);
 }
-static const char *windUnit(Units u) { return u == Units::MetricKmh ? "km/h" : u == Units::MetricKnots ? "kt" : "mph"; }
+static int showWind(float kmh, const PageData &d) {
+  WindUnit w = effWindUnit(d.units, d.units_split, d.wind_unit);
+  return (int)lroundf(w == WindUnit::Kmh ? kmh : w == WindUnit::Knots ? kmh * 0.539957f : kmh * 0.621371f);
+}
+static const char *windUnit(const PageData &d) {
+  WindUnit w = effWindUnit(d.units, d.units_split, d.wind_unit);
+  return w == WindUnit::Kmh ? "km/h" : w == WindUnit::Knots ? "kt" : "mph";
+}
+static bool pageMiles(const PageData &d) {
+  return effDistUnit(d.units, d.units_split, d.dist_unit) == DistUnit::Mi;
+}
 static const char *compass(float deg) {
   static const char *const N[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
   int i = (int)floorf((deg + 22.5f) / 45.0f);
@@ -239,17 +248,17 @@ static void drawWeather(Canvas &c, const PageData &d) {
   char line[64];
   c.textCentred(180, 52, weatherText(w.code), 2, COL_TEXT);
   // the picture and the temperature, side by side and centred as a pair
-  snprintf(line, sizeof line, "%d\xF8", showTemp(w.temp_c, d.units));
+  snprintf(line, sizeof line, "%d\xF8", showTemp(w.temp_c, d));
   const int tw = Canvas::textWidth(line, 3), x0 = 180 - (44 + 12 + tw) / 2;
   drawSky(c, skyFor(w.code, w.is_day), (float)(x0 + 22), 104, 1.0f);
   c.text(x0 + 56, 84, line, 3, COL_TEXT);
-  snprintf(line, sizeof line, "feels %d\xF8", showTemp(w.feels_c, d.units));
+  snprintf(line, sizeof line, "feels %d\xF8", showTemp(w.feels_c, d));
   c.text(x0 + 56, 86 + lineHeight(3), line, 1, COL_GREY);
 
-  snprintf(line, sizeof line, "%s %d %s", compass(w.wind_deg), showWind(w.wind_kmh, d.units), windUnit(d.units));
+  snprintf(line, sizeof line, "%s %d %s", compass(w.wind_deg), showWind(w.wind_kmh, d), windUnit(d));
   c.textCentred(180, 142, line, 2, COL_HI);
   if (w.gust_kmh > w.wind_kmh + 8) {
-    snprintf(line, sizeof line, "gusts %d", showWind(w.gust_kmh, d.units));
+    snprintf(line, sizeof line, "gusts %d", showWind(w.gust_kmh, d));
     c.textCentred(180, 144 + lineHeight(2), line, 1, COL_AMBER);
   }
   snprintf(line, sizeof line, "Cloud %d%%   Humidity %d%%", (int)w.cloud, (int)w.humidity);
@@ -267,7 +276,7 @@ static void drawWeather(Canvas &c, const PageData &d) {
     const int x = 180 + (i - 1) * 66 + (w.days == 2 ? 33 : 0);
     c.textCentred(x, 236, i == 0 ? "Today" : day.weekday >= 0 ? DAYS[day.weekday] : "", 1, COL_DIM);
     drawSky(c, skyFor(day.code, true), (float)x, 262, 0.5f);
-    snprintf(line, sizeof line, "%d / %d\xF8", showTemp(day.hi_c, d.units), showTemp(day.lo_c, d.units));
+    snprintf(line, sizeof line, "%d / %d\xF8", showTemp(day.hi_c, d), showTemp(day.lo_c, d));
     c.textCentred(x, 277, line, 1, COL_TEXT);
     if (day.rain_pct >= 0) { snprintf(line, sizeof line, "%d%%", (int)day.rain_pct); c.textCentred(x, 290, line, 1, COL_BLUE); }
   }
@@ -359,7 +368,7 @@ static void drawLog(Canvas &c, const Settings &set, const PageData &d) {
   pageFrame(c);
   char line[64], hm[8];
   c.textCentred(180, 40, "Overhead", 3, COL_HI);
-  if (imperialUnits(d.units)) snprintf(line, sizeof line, "passed within %.1f mi", (double)milesOf(d.overhead_km));
+  if (pageMiles(d)) snprintf(line, sizeof line, "passed within %.1f mi", (double)milesOf(d.overhead_km));
   else snprintf(line, sizeof line, "passed within %g km", (double)d.overhead_km);
   c.textCentred(180, 42 + lineHeight(3), line, 1, COL_DIM);
   const Sighting *rows[5];
@@ -373,7 +382,7 @@ static void drawLog(Canvas &c, const Settings &set, const PageData &d) {
     c.textCentred(180, y, line, 2, COL_TEXT);
     char level[16];
     levelText(set, s.alt_ft, level, sizeof level);
-    int k = imperialUnits(d.units) ? snprintf(line, sizeof line, "%s  %.1f mi", level, (double)milesOf(s.min_km))
+    int k = pageMiles(d) ? snprintf(line, sizeof line, "%s  %.1f mi", level, (double)milesOf(s.min_km))
                                    : snprintf(line, sizeof line, "%s  %.1f km", level, (double)s.min_km);
     if (s.origin[0] && s.dest[0]) snprintf(line + k, sizeof line - k, "  %s > %s", s.origin, s.dest);
     c.textCentred(180, y + lineHeight(2) + 2, line, 1, COL_BLUE);
@@ -430,7 +439,7 @@ void Visitors::check(Radar &r, const char *types, bool helicopters, uint32_t now
     if (!listed && a.type[0]) k = snprintf(line2, sizeof line2, "%.14s  ", typeShown(r.set, a.type));
     char level[16];
     levelText(r.set, a.alt_ft, level, sizeof level);
-    const bool miles = imperialUnits(r.set.units);
+    const bool miles = useMiles(r.set);
     const int far = miles ? distanceMiles((float)km) : km;
     snprintf(line2 + k, sizeof line2 - k, "%d %s %s  %s", far > 999 ? 999 : far, miles ? "mi" : "km", compass(bearing), level);
     until = (now + 30000UL) | 1; forced = false;

@@ -20,9 +20,13 @@ struct Config {
   float range_km = 40;
   bool live = false;                  // real aircraft (needs home_set); otherwise demo traffic
   char feed_url[128];
+  char feed_proto[8];                 // "auto", "http", or "sse" (overrides URL path detection)
+  char feed_auth[16];                 // "none", "x-api-key", "bearer", "api-auth", "rapidapi", "query"
+  char feed_key[97];                  // optional token/API key for feed_url (never sent back out to web pages)
   uint16_t refresh_s = 5;
   bool include_ground = false;
   char map_url[128];
+  char map_key[97];                   // optional API key replacing {key} in map_url (never sent back out to web pages)
   char map_credit[28];
   char logo_url[128];                 // where airline logos come from, with {icao} in it; empty (the default) for none
   uint8_t brightness = 100;           // backlight, percent
@@ -61,6 +65,6 @@ bool parseWifiRequest(const char *text, size_t len, char ssid[33], char pass[65]
 size_t jsonEscape(const char *in, char *out, size_t out_size);
 
 static_assert(sizeof VISITOR_TYPES <= sizeof Config().visitor_types, "the default list must fit");
-constexpr size_t CONFIG_JSON_MAX = 2600;   // a buffer this big always fits configToJson
+constexpr size_t CONFIG_JSON_MAX = 3200;   // a buffer this big always fits configToJson
 
 }  // namespace rm
