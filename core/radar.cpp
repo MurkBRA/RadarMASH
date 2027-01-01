@@ -92,9 +92,20 @@ void Radar::update(Aircraft *fresh, int n, uint32_t t) {
     if (!f.airline_icao[0]) memcpy(f.airline_icao, old->airline_icao, sizeof f.airline_icao);
     if (!f.airline[0]) memcpy(f.airline, old->airline, sizeof f.airline);
     if (!f.origin[0]) { memcpy(f.origin, old->origin, sizeof f.origin); memcpy(f.dest, old->dest, sizeof f.dest); }
-    // the previous report becomes the newest trail point, unless the aircraft has barely moved
+    // Record trail points spaced proportionally to scope range so fast SSE 1s streams produce smooth fading tails
+    // instead of 16 overlapping points piled into a few bright pixels, and slow aircraft still leave a trail.
+    const float min_step = fmaxf(0.4f, range_km / 80.0f);
     double e = (f.lon - old->fix_lon) * kx, nn = (f.lat - old->fix_lat) * 110.57;
-    bool moved = old->live && e * e + nn * nn > 0.15 * 0.15;
+    double d_fix2 = e * e + nn * nn;
+    bool moved = false;
+    if (old->live && d_fix2 > 0.02 * 0.02) {
+      if (old->trail_len == 0) {
+        moved = true;
+      } else {
+        double te = (f.lon - old->trail_lon[0]) * kx, tn = (f.lat - old->trail_lat[0]) * 110.57;
+        moved = te * te + tn * tn >= (double)min_step * (double)min_step;
+      }
+    }
     int keep = old->trail_len;
     if (moved) {
       f.trail_lat[0] = (float)old->fix_lat; f.trail_lon[0] = (float)old->fix_lon;
@@ -885,7 +896,7 @@ HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const
     const float lx = x < tag[0] ? (float)tag[0] : x > x1 ? x1 : x;
     const float ly = y < tag[1] ? (float)tag[1] : y > y1 ? y1 : y;
     const float dx = lx - x, dy = ly - y, dist = sqrtf(dx * dx + dy * dy);
-    if (dist > 20.0f) c.line(x + dx * (17.0f / dist), y + dy * (17.0f / dist), lx, ly, COL_SEL, 145);
+    if (dist > 28.0f) c.line(x + dx * (17.0f / dist), y + dy * (17.0f / dist), lx, ly, COL_SEL, 80);
     drawTag(c, set, a, tag[0], tag[1], tag[2], tag[3], logo);
     return;
   }

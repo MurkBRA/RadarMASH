@@ -131,6 +131,10 @@ TEST(config_only_accepts_real_web_addresses) {
   CHECK(load(leg, "{\"v\":1,\"clock\":true,\"clock_size\":3,\"clock_x\":150,\"clock_y\":50,\"clock_style\":2,\"clock_color\":\"#ff00ff\",\"clock_bg_color\":\"#010203\"}"));
   for (int i = 0; i < CLOCK_PAGES; i++)
     CHECK(leg.set.clocks[i].size == 24 && leg.set.clocks[i].x == 150 && leg.set.clocks[i].y == 50 && leg.set.clocks[i].style == 2 && leg.set.clocks[i].color == 0xFF00FFu);
+  // Language aliases and invalid values.
+  CHECK(load(leg, "{\"lang\":\"en-US\"}") && leg.set.lang == Lang::En);
+  CHECK(load(leg, "{\"lang\":\"pt_BR\"}") && leg.set.lang == Lang::PtBr);
+  CHECK(load(leg, "{\"lang\":\"xx-YY\"}") && leg.set.lang == Lang::PtBr);
   CHECK(load(c, "{\"feed_key\":\"\",\"map_key\":\"\"}") && c.feed_key[0] == 0 && c.map_key[0] == 0);
   // Independent units survive round-trip and override legacy preset cleanly.
   Config u;

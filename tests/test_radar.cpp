@@ -726,3 +726,158 @@ TEST(tag_dodges_clock_when_card_avoid_clock_is_on) {
     }
   CHECK(clk_px > 20 && tag_px > 40 && overlap_px == 0);
 }
+
+TEST(trail_bounds_fade_and_clears_cleanly) {
+  std::unique_ptr<ScopeCache> cache(new ScopeCache());
+  auto r = blankRadar();
+  r->home_lat = -16.61938; r->home_lon = -49.23851; r->range_km = 160;
+  r->set.rings = false; r->set.sweep = true; r->set.sweep_glow = 50;
+  r->set.trails = true; r->set.fade = true; r->set.tag = true; r->set.labels = true;
+  r->set.clocks[0] = ClockCfg{true, 40, 180, 301, 2, 0x8CFFBE, 0x000E08};
+  r->clock_min = 12 * 60 + 30;
+  r->cache = cache.get();
+  Screen screen;
+  const double kx = kmPerDegLon(*r);
+  // Simulate 160 s of SSE 1 s updates for an airliner flying due east at ~0.215 km/s, 25 km north of centre.
+  int bad = 0;
+  for (int sec = 0; sec <= 160; sec++) {
+    Aircraft f;
+    snprintf(f.hex, sizeof f.hex, "0c4356");
+    snprintf(f.callsign, sizeof f.callsign, "DWI6086");
+    f.lat = r->home_lat + 25.0 / KM_PER_DEG_LAT;
+    f.lon = r->home_lon + (-30.0 + sec * 0.215) / kx;
+    f.track_deg = 90; f.speed_kt = 418; f.alt_ft = 34000;
+    r->update(&f, 1, 1000u + (uint32_t)sec * 1000u);
+    r->selected = 0;
+    r->tick(1000u + (uint32_t)sec * 1000u);
+    screen.frame(*r);
+    if (screen.shown != renderWhole(*r)) bad++;
+  }
+  CHECK(bad == 0);
+  CHECK(r->ac[0].trail_len >= 8 && r->ac[0].trail_len <= TRAIL_POINTS);
+  // Trail spacing must be >= ~1.8 km at 160 km range (no solid stacked 3-px blob).
+  if (r->ac[0].trail_len >= 3) {
+    double step_km = hypot((r->ac[0].trail_lon[1] - r->ac[0].trail_lon[2]) * kx, (r->ac[0].trail_lat[1] - r->ac[0].trail_lat[2]) * KM_PER_DEG_LAT);
+    CHECK(step_km >= 1.8 && step_km <= 3.0);
+  }
+  // Measure fading brightness along the trail (with sweep off so only trail alpha contributes).
+  r->set.sweep = false; r->set.tag = false; r->set.labels = false; r->set.clocks[0].enabled = false;
+  r->tick(161000u);
+  screen.frame(*r);
+  CHECK(screen.shown == renderWhole(*r));
+  float ax, ay, t0x, t0y, tox, toy;
+  // Compare unobstructed trail pixels outside the 17-px selection ring (trail[9] vs oldest trail[15]).
+  r->project(r->ac[0], ax, ay);
+  r->toScreen(r->ac[0].trail_lat[9], r->ac[0].trail_lon[9], t0x, t0y);
+  const int last = r->ac[0].trail_len - 1;
+  r->toScreen(r->ac[0].trail_lat[last], r->ac[0].trail_lon[last], tox, toy);
+  auto maxLuma = [&](int cx, int cy) {
+    int best = 0;
+    for (int dy = -1; dy <= 1; dy++)
+      for (int dx = -1; dx <= 1; dx++) {
+        Color col = screen.shown[(size_t)(cy + dy) * SCREEN_W + (cx + dx)];
+        int l = ((col >> 11) << 3) + (((col >> 5) & 63) << 2) + ((col & 31) << 3);
+        if (l > best) best = l;
+      }
+    return best;
+  };
+  CHECK(maxLuma((int)t0x, (int)t0y) > maxLuma((int)tox, (int)toy));
+  // Turning trails off must clear every trail pixel immediately on the next CellPlan frame.
+  r->set.trails = false;
+  screen.frame(*r);
+  CHECK(screen.shown == renderWhole(*r));
+  int leftover = 0;
+  for (int x = (int)tox - 2; x <= (int)ax - 21; x++) {
+    Color col = screen.shown[(size_t)((int)ay) * SCREEN_W + x];
+    if ((col >> 11) > 10) leftover++;
+  }
+  CHECK(leftover == 0);
+}
+
+TEST(slow_aircraft_sse_still_builds_fading_trail) {
+  auto r = blankRadar();
+  r->home_lat = -16.61938; r->home_lon = -49.23851; r->range_km = 160;
+  for (int sec = 0; sec <= 120; sec++) {
+    Aircraft f;
+    snprintf(f.hex, sizeof f.hex, "e4a163");
+    snprintf(f.callsign, sizeof f.callsign, "PPJPS");
+    f.lat = r->home_lat + (-5.0 + sec * 0.052) / KM_PER_DEG_LAT;
+    f.lon = r->home_lon;
+    f.track_deg = 0; f.speed_kt = 102; f.alt_ft = 2800;
+    r->update(&f, 1, 1000u + (uint32_t)sec * 1000u);
+  }
+  CHECK(r->ac[0].trail_len >= 3 && r->ac[0].trail_len <= TRAIL_POINTS);
+  // Still aircraft must not add extra trail points.
+  int before = r->ac[0].trail_len;
+  Aircraft still = r->ac[0];
+  r->update(&still, 1, 130000u);
+  CHECK(r->ac[0].trail_len == before);
+}
+
+TEST(large_card_avoids_clock) {
+  auto r = blankRadar();
+  r->set.sweep = false; r->set.rings = false; r->set.labels = false; r->set.trails = false;
+  r->set.tag = false; r->set.card = true; r->set.card_avoid_clock = true;
+  r->clock_min = 14 * 60 + 20;
+  r->count = 1; r->selected = 0;
+  place(*r, 0, "TST1", 0, -10);                                     // aircraft in lower half -> card normally goes top
+  r->set.clocks[0] = ClockCfg{true, 20, 180, 30, 0, 0x00FF88, 0x112233};   // clock sits at top -> card must flip to bottom
+  Pixels px = renderWhole(*r);
+  const Color fg = rgb(0x00, 0xFF, 0x88);
+  int top_clk = 0;
+  for (int y = 25; y < 60; y++)
+    for (int x = 140; x < 220; x++) if (px[(size_t)y * SCREEN_W + x] == fg) top_clk++;
+  CHECK(top_clk > 15);
+  // Route cyan text must appear in the bottom half (y > 208), not top half (y < 152).
+  const Color route_col = rgb(120, 220, 255);
+  int top_route = 0, bot_route = 0;
+  for (int y = 0; y < SCREEN_H; y++)
+    for (int x = 0; x < SCREEN_W; x++)
+      if (px[(size_t)y * SCREEN_W + x] == route_col) { if (y < 152) top_route++; else if (y > 208) bot_route++; }
+  CHECK(bot_route > 20 && top_route == 0);
+}
+
+TEST(per_page_clocks_and_scaled_sizes_match_strips) {
+  std::unique_ptr<ScopeCache> cache(new ScopeCache());
+  auto r = blankRadar();
+  r->cache = cache.get();
+  r->clock_min = 9 * 60 + 45;
+  r->set.clocks[0] = ClockCfg{true, 10, 180, 300, 0, 0xFF0000, 0x000000};
+  r->set.clocks[1] = ClockCfg{true, 22, 180, 20, 1, 0x00FF00, 0x000000};
+  r->set.clocks[2] = ClockCfg{true, 31, 180, 160, 2, 0x0000FF, 0x111111};
+  r->set.clocks[3] = ClockCfg{false, 40, 180, 312, 0, 0xFFFF00, 0x000000};
+  PageData pd;
+  r->pages = &pd;
+  Screen screen;
+  const Color expect_fg[3] = {rgb(0xFF, 0, 0), rgb(0, 0xFF, 0), rgb(0, 0, 0xFF)};
+  for (int pg = 0; pg < 4; pg++) {
+    r->page = (uint8_t)pg;
+    r->tick(1000u + (uint32_t)pg * 100u);
+    Pixels whole = renderWhole(*r);
+    CHECK(whole == renderInBands(*r, 40));
+    CHECK(whole == renderInBands(*r, 7));
+    screen.frame(*r);
+    CHECK(screen.shown == whole);
+    if (pg < 3) {
+      int hits = 0;
+      for (Color p : whole) if (p == expect_fg[pg]) hits++;
+      CHECK(hits > 10);
+    } else {
+      int hits = 0;
+      for (Color p : whole) if (p == rgb(0xFF, 0xFF, 0)) hits++;
+      CHECK(hits == 0);                                             // page 3 clock disabled
+    }
+  }
+  const int sizes[] = {10, 11, 13, 16, 19, 20, 24, 31, 40};
+  r->page = 0;
+  for (int f = 0; f < FONT_COUNT; f++) {
+    r->set.font = (uint8_t)f;
+    for (int sz : sizes) {
+      r->set.clocks[0] = ClockCfg{true, (uint8_t)sz, 180, 280, (uint8_t)(sz % 3), 0x8CFFBE, 0x000E08};
+      Pixels w = renderWhole(*r);
+      CHECK(w == renderInBands(*r, 40));
+      CHECK(w == renderInBands(*r, 7));
+    }
+  }
+  setFont(0);
+}

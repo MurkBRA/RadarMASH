@@ -515,15 +515,19 @@ void Canvas::textScaled(int x, int y, const char *s, int target_h, Color c) {
       if (!g.w || !gw || gx + gw <= 0 || gx >= SCREEN_W) continue;
       const int d0 = gx < 0 ? -gx : 0;
       const int d1 = gx + gw > SCREEN_W ? SCREEN_W - gx : gw;
-      for (int dy = r0; dy < r1; dy++) {
-        int sy_fp = ((2 * dy + 1) * base_h * 128) / target_h - 128;
+      const int sy_step = (base_h << 8) / target_h;
+      const int sx_step = (g.w << 8) / gw;
+      int sy_fp = sy_step / 2 - 128;
+      sy_fp += r0 * sy_step;
+      for (int dy = r0; dy < r1; dy++, sy_fp += sy_step) {
         int iy0 = sy_fp < 0 ? 0 : sy_fp >> 8;
         int fy = sy_fp < 0 ? 0 : sy_fp & 255;
         if (iy0 >= base_h - 1) { iy0 = base_h - 1; fy = 0; }
         const int iy1 = fy ? iy0 + 1 : iy0;
+        const uint32_t wy0 = (uint32_t)(256 - fy), wy1 = (uint32_t)fy;
         uint16_t *out = row(y + dy) + gx;
-        for (int dx = d0; dx < d1; dx++) {
-          int sx_fp = ((2 * dx + 1) * g.w * 128) / gw - 128;
+        int sx_fp = sx_step / 2 - 128 + d0 * sx_step;
+        for (int dx = d0; dx < d1; dx++, sx_fp += sx_step) {
           int ix0 = sx_fp < 0 ? 0 : sx_fp >> 8;
           int fx = sx_fp < 0 ? 0 : sx_fp & 255;
           if (ix0 >= g.w - 1) { ix0 = g.w - 1; fx = 0; }
@@ -534,7 +538,7 @@ void Canvas::textScaled(int x, int y, const char *s, int target_h, Color c) {
           const int a11 = (fx && fy) ? sampleGlyph4(f, g, ix1, iy1) : (fx ? a10 : a01);
           const uint32_t top = (uint32_t)(a00 * (256 - fx) + a10 * fx);
           const uint32_t bot = (uint32_t)(a01 * (256 - fx) + a11 * fx);
-          const int alpha = (int)(((top * (uint32_t)(256 - fy) + bot * (uint32_t)fy) * 17u) >> 16);
+          const int alpha = (int)(((top * wy0 + bot * wy1) * 17u) >> 16);
           if (alpha <= 0) continue;
           out[dx] = alpha >= 255 ? c : mix(out[dx], c, alpha);
         }

@@ -232,6 +232,33 @@ TEST(visitors_are_announced_once) {
   pt.count = 1; pt.ac[0] = plane("ddd001", "FAB01", 51.0, -0.9); pt.ac[0].shape = Shape::Military;
   Visitors pv; pv.check(pt, "", false, 1000);
   CHECK(strncmp(pv.line1, "MILITAR FAB01", 13) == 0 && strstr(pv.line2, "km L") != nullptr);
+  // Every WMO code in all 3 languages must be pure ASCII (32..126) so embedded fonts never draw '?'.
+  const int wmo[] = {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99};
+  const Lang langs[] = {Lang::PtBr, Lang::En, Lang::Es};
+  for (Lang l : langs) {
+    for (int code : wmo) {
+      const char *t = weatherText(code, l);
+      CHECK(t && t[0] != 0);
+      for (const unsigned char *s = (const unsigned char *)t; *s; s++) CHECK(*s >= 32 && *s <= 126);
+    }
+  }
+  // All 3 languages render Weather, Board, and Log pages identically in strips.
+  PageData pd;
+  pd.wx_wanted = true; pd.wx.have = true; pd.wx.temp_c = 25; pd.wx.feels_c = 26; pd.wx.code = 61;
+  pd.wx.wind_kmh = 18; pd.wx.wind_deg = 90; pd.wx.gust_kmh = 32; pd.wx.humidity = 70; pd.wx.cloud = 80;
+  pd.wx.rain_mm = 1.5f; pd.wx.pressure_hpa = 1012; pd.wx.sunrise_min = 360; pd.wx.sunset_min = 1080; pd.wx.days = 3;
+  pd.wx.day[0] = {1, 61, 28, 19, 80}; pd.wx.day[1] = {2, 0, 30, 18, 10}; pd.wx.day[2] = {3, 2, 27, 17, 20};
+  Sighting sg; snprintf(sg.hex, 7, "e48abc"); snprintf(sg.callsign, 9, "TAM3456"); snprintf(sg.type, 5, "A320");
+  snprintf(sg.origin, 5, "SBSP"); snprintf(sg.dest, 5, "SBRJ"); sg.alt_ft = 24000; sg.min_km = 1.2f; sg.last_ms = 1000;
+  pd.seen.e[0] = sg; pd.seen.n = 1;
+  Radar &lr = *freshRadar(); lr.pages = &pd;
+  for (Lang l : langs) {
+    lr.set.lang = l;
+    for (int pg = 1; pg <= 3; pg++) {
+      lr.page = (uint8_t)pg;
+      CHECK(sameInStrips(lr));
+    }
+  }
 }
 
 TEST(range_follows_the_nearest_aircraft) {
