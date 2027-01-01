@@ -54,7 +54,7 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.7.0-murk.5"
+#define FW_VERSION "0.7.0-murk.6"
 // Map and data servers ask programs to say who they are and where to find them.
 #define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
@@ -1742,20 +1742,30 @@ static void hWifiScan() {
     WiFi.scanDelete();
     n = WiFi.scanNetworks(true) == WIFI_SCAN_FAILED ? WIFI_SCAN_FAILED : WIFI_SCAN_RUNNING;
   }
-  String j = String("{\"scanning\":") + (n == WIFI_SCAN_RUNNING || n == WIFI_SCAN_FAILED ? "true" : "false") + ",\"networks\":[";   // failed: the page asks again
+  static char *scan_buf = nullptr;
+  if (!scan_buf) scan_buf = (char *)heap_caps_malloc(2560, psramOk() ? MALLOC_CAP_SPIRAM : MALLOC_CAP_DEFAULT);
+  if (!scan_buf) { server.send(500, "application/json", "{\"error\":\"oom\"}"); return; }
+  const bool scanning = (n == WIFI_SCAN_RUNNING || n == WIFI_SCAN_FAILED);
+  int pos = snprintf(scan_buf, 2560, "{\"scanning\":%s,\"networks\":[", scanning ? "true" : "false");
   int listed = 0;
-  for (int i = 0; i < n && listed < 20; i++) {
+  for (int i = 0; i < n && listed < 20 && pos > 0 && pos < 2450; i++) {
     String name = WiFi.SSID(i);
     if (!name.length()) continue;                                          // hidden networks have no name to show
+    const int rssi_i = WiFi.RSSI(i);
     bool stronger = false;
     for (int k = 0; k < n; k++)                                            // one entry per name: the strongest
-      if (k != i && WiFi.SSID(k) == name && (WiFi.RSSI(k) > WiFi.RSSI(i) || (WiFi.RSSI(k) == WiFi.RSSI(i) && k < i))) stronger = true;
+      if (k != i && WiFi.SSID(k) == name && (WiFi.RSSI(k) > rssi_i || (WiFi.RSSI(k) == rssi_i && k < i))) { stronger = true; break; }
     if (stronger) continue;
     char esc[80];
     jsonEscape(name.c_str(), esc, sizeof esc);
-    j += String(listed++ ? "," : "") + "{\"ssid\":\"" + esc + "\",\"rssi\":" + String(WiFi.RSSI(i)) + ",\"secure\":" + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "false" : "true") + "}";
+    int w = snprintf(scan_buf + pos, (size_t)(2560 - pos), "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}",
+                     listed++ ? "," : "", esc, rssi_i, WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "false" : "true");
+    if (w < 0 || pos + w >= 2550) break;
+    pos += w;
   }
-  server.send(200, "application/json", j + "]}");
+  if (pos < 0 || pos + 3 > 2560) { server.send(500, "application/json", "{\"error\":\"scan overflow\"}"); return; }
+  memcpy(scan_buf + pos, "]}", 3);
+  server.send(200, "application/json", scan_buf);
 }
 static void hWifiJoin() {
   touch();

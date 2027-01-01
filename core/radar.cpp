@@ -416,11 +416,20 @@ HOT static void drawScopeCached(Canvas &c, const ScopeCache &cache, bool sweep, 
     scope_copy_cy += t1 - t0;
     if (!trail_row) continue;
     const uint16_t *bearing = cache.bearing + y * SCREEN_W;
+    const unsigned max_step = (unsigned)TRAIL_STEPS;
     scope_trail_px += x1 - x0 + 1;
-    for (int x = x0; x <= x1; x++) {                                // no tests: past the trail the table adds nothing
-      unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
-      if (behind > (unsigned)TRAIL_STEPS) behind = TRAIL_STEPS;
-      row[x] = (uint16_t)trailed(fuse ? bg[x] : row[x], trail[behind]);
+    if (fuse) {
+      for (int x = x0; x <= x1; x++) {
+        unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
+        if (behind > max_step) behind = max_step;
+        row[x] = (uint16_t)trailed(bg[x], trail[behind]);
+      }
+    } else {
+      for (int x = x0; x <= x1; x++) {
+        unsigned behind = (uint16_t)(sweep16 - bearing[x]) >> 6;
+        if (behind > max_step) behind = max_step;
+        row[x] = (uint16_t)trailed(row[x], trail[behind]);
+      }
     }
     scope_trail_cy += CYCLES() - t1;
   }
@@ -634,7 +643,18 @@ static inline int overlap(const Box &a, const Box &b) {
   return w > 0 && h > 0 ? w * h : 0;
 }
 static inline bool boxInScope(const Box &b, float margin) {
-  return inScope(b.x0, b.y0, margin) && inScope(b.x1, b.y0, margin) && inScope(b.x0, b.y1, margin) && inScope(b.x1, b.y1, margin);
+  const float ax = fabsf(b.x0 - CENTRE), bx = fabsf(b.x1 - CENTRE);
+  const float ay = fabsf(b.y0 - CENTRE), by = fabsf(b.y1 - CENTRE);
+  const float dx = ax > bx ? ax : bx, dy = ay > by ? ay : by;
+  const float r = RADAR_RADIUS - margin;
+  return dx * dx + dy * dy <= r * r;
+}
+static inline uint16_t bandMask(int y0, int y1) {
+  int b0 = y0 < 0 ? 0 : y0 / CELL_H;
+  int b1 = y1 < 0 ? 0 : y1 / CELL_H;
+  if (b0 >= CELLS_Y) return 0;
+  if (b1 >= CELLS_Y) b1 = CELLS_Y - 1;
+  return (uint16_t)(((2u << b1) - (1u << b0)) & 0xFFFFu);
 }
 
 // Decide where the tag box and every label go. Done once per frame, however many strips the frame is drawn in.
@@ -659,22 +679,25 @@ void Radar::layoutLabels() const {
   // the highlighted aircraft's logo may arrive at any moment; when it does the box grows to hold it
   const Logo *logo = set.logos && logos && (set.tag || set.card) && selected >= 0 && selected < count && ac[selected].airline_icao[0] ? logos->logo(ac[selected].airline_icao) : nullptr;
   mixin((uint32_t)(uintptr_t)logo);
-  for (int i = 0; i < count; i++) { mixin((uint32_t)(int32_t)(ac[i].lat * 1e5)); mixin((uint32_t)(int32_t)(ac[i].lon * 1e5)); mixin((uint8_t)ac[i].callsign[0]); }
+  for (int i = 0; i < count; i++) { key = mixBytes(key, &ac[i].lat, sizeof ac[i].lat); key = mixBytes(key, &ac[i].lon, sizeof ac[i].lon); mixin((uint8_t)ac[i].callsign[0]); }
   if (key == layout_key_) return;                                    // same frame: already done
   layout_key_ = key;
 
   setFont(set.font);
   static Box taken[MAX_AIRCRAFT * 2 + 3];                            // icons and labels, the clock, the notice and the tag box
+  static uint16_t taken_band[MAX_AIRCRAFT * 2 + 3];                  // 9-bit row-band mask (1 bit per 40 px strip)
   static float sx[MAX_AIRCRAFT], sy[MAX_AIRCRAFT];
+  static int16_t icon_idx[MAX_AIRCRAFT];
   static bool seen[MAX_AIRCRAFT];
   int n_taken = 0;
+  auto pushTaken = [&](const Box &b) { taken[n_taken] = b; taken_band[n_taken] = bandMask(b.y0, b.y1); n_taken++; };
   for (int i = 0; i < count; i++) {
     seen[i] = project(ac[i], sx[i], sy[i]);
-    if (seen[i]) taken[n_taken++] = Box{(int)sx[i] - 12, (int)sy[i] - 12, (int)sx[i] + 13, (int)sy[i] + 13};
+    if (seen[i]) { icon_idx[i] = (int16_t)n_taken; pushTaken(Box{(int)sx[i] - 12, (int)sy[i] - 12, (int)sx[i] + 13, (int)sy[i] + 13}); }
+    else icon_idx[i] = -1;
   }
-  const int n_icons = n_taken;                                       // what follows is furniture, not aircraft
-  if (rck.enabled && clock_min >= 0) taken[n_taken++] = clockBox(rck, clock_utc, set.time_12h);
-  if (alert[0]) taken[n_taken++] = Box{ALERT_X0, ALERT_Y, SCREEN_W - ALERT_X0, ALERT_Y + ALERT_H};
+  if (rck.enabled && clock_min >= 0) pushTaken(clockBox(rck, clock_utc, set.time_12h));
+  if (alert[0]) pushTaken(Box{ALERT_X0, ALERT_Y, SCREEN_W - ALERT_X0, ALERT_Y + ALERT_H});
 
   tag_w_ = 0;
   tag_logo_ = logo;
@@ -763,7 +786,7 @@ void Radar::layoutLabels() const {
       }
     }
     tag_x_ = (int16_t)bx; tag_y_ = (int16_t)by; tag_w_ = (int16_t)w; tag_h_ = (int16_t)h;
-    taken[n_taken++] = Box{bx - 2, by - 2, bx + w + 2, by + h + 2};
+    pushTaken(Box{bx - 2, by - 2, bx + w + 2, by + h + 2});
   }
 
   const int h2 = lineHeight(2), h = h2 + (set.altitude ? 2 + lineHeight(1) : 0);
@@ -780,8 +803,10 @@ void Radar::layoutLabels() const {
     int n_near = 0;
     if (set.declutter) {
       const Box reach{x - 18 - w, y - 17 - h, x + 18 + w, y + 17 + h};
+      const uint16_t rmask = bandMask(reach.y0, reach.y1);
+      const int own = icon_idx[i];
       for (int q = 0; q < n_taken; q++) {
-        if (q < n_icons && taken[q].x0 == (int)sx[i] - 12 && taken[q].y0 == (int)sy[i] - 12) continue;   // its own icon
+        if (q == own || !(taken_band[q] & rmask)) continue;
         if (overlap(reach, taken[q])) near[n_near++] = (uint8_t)q;
       }
     }
@@ -797,7 +822,7 @@ void Radar::layoutLabels() const {
       if (!set.declutter && t >= 2 && best_cost < 1000000) break;    // without tidying: right, else left, unless neither is on the glass
     }
     a.label_slot = (uint8_t)best; a.label_x = (int16_t)cand[best][0]; a.label_y = (int16_t)cand[best][1];
-    if (set.labels) taken[n_taken++] = Box{a.label_x, a.label_y, a.label_x + w, a.label_y + h};
+    if (set.labels) pushTaken(Box{a.label_x, a.label_y, a.label_x + w, a.label_y + h});
   }
 }
 
