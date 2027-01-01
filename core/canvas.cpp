@@ -575,4 +575,121 @@ void Canvas::textScaledCentred(int cx, int y, const char *s, int target_h, Color
   textScaled(cx - textScaledWidth(s, target_h) / 2, y, s, target_h, c);
 }
 
+bool rasterizeTextScaledAlpha(const char *s, int target_h, uint8_t *out, int max_w, int max_h,
+                              int &ox, int &oy, int &w, int &h, int pad) {
+  if (!s || !*s || !out || max_w <= 0 || max_h <= 0) return false;
+  if (target_h < 1) target_h = 1;
+  if (target_h > 96) target_h = 96;
+  if (pad < 0) pad = 0;
+  const int base = scaledTierFor(target_h);
+  const FontFace *f = faceFor(base);
+  if (f) {
+    const int base_h = f->height;
+    const bool native = (target_h == base_h);
+    int left = 0, right = 0, pen = 0;
+    for (const char *p = s; *p; p++) {
+      const Glyph &g = glyphFor(f, (unsigned char)*p);
+      const int gl = native ? g.left : scaledMetric(g.left, target_h, base_h);
+      const int gw = native ? g.w : (g.w ? (scaleRound(g.w, target_h, base_h) < 1 ? 1 : scaleRound(g.w, target_h, base_h)) : 0);
+      if (pen + gl < left) left = pen + gl;
+      if (pen + gl + gw > right) right = pen + gl + gw;
+      pen += native ? g.advance : scaledMetric(g.advance, target_h, base_h);
+    }
+    w = (right - left) + 2 * pad;
+    h = target_h + 2 * pad;
+    ox = left - pad;
+    oy = -pad;
+    if (w <= 0 || h <= 0 || w > max_w || h > max_h) return false;
+    memset(out, 0, (size_t)w * (size_t)h);
+    pen = 0;
+    for (; *s; s++) {
+      const Glyph &g = glyphFor(f, (unsigned char)*s);
+      if (native) {
+        const int gx = pen + g.left - left + pad;
+        pen += g.advance;
+        if (!g.w) continue;
+        for (int dy = 0; dy < base_h; dy++) {
+          uint8_t *dst = out + (dy + pad) * w + gx;
+          for (int dx = 0; dx < g.w; dx++) {
+            const uint8_t a = (uint8_t)(sampleGlyph4(f, g, dx, dy) * 17);
+            if (a > dst[dx]) dst[dx] = a;
+          }
+        }
+      } else {
+        const int gw = g.w ? (scaleRound(g.w, target_h, base_h) < 1 ? 1 : scaleRound(g.w, target_h, base_h)) : 0;
+        const int gx = pen + scaledMetric(g.left, target_h, base_h) - left + pad;
+        pen += scaledMetric(g.advance, target_h, base_h);
+        if (!g.w || !gw) continue;
+        const int sy_step = (base_h << 8) / target_h;
+        const int sx_step = (g.w << 8) / gw;
+        int sy_fp = sy_step / 2 - 128;
+        for (int dy = 0; dy < target_h; dy++, sy_fp += sy_step) {
+          int iy0 = sy_fp < 0 ? 0 : sy_fp >> 8;
+          int fy = sy_fp < 0 ? 0 : sy_fp & 255;
+          if (iy0 >= base_h - 1) { iy0 = base_h - 1; fy = 0; }
+          const int iy1 = fy ? iy0 + 1 : iy0;
+          const uint32_t wy0 = (uint32_t)(256 - fy), wy1 = (uint32_t)fy;
+          uint8_t *dst = out + (dy + pad) * w + gx;
+          int sx_fp = sx_step / 2 - 128;
+          for (int dx = 0; dx < gw; dx++, sx_fp += sx_step) {
+            int ix0 = sx_fp < 0 ? 0 : sx_fp >> 8;
+            int fx = sx_fp < 0 ? 0 : sx_fp & 255;
+            if (ix0 >= g.w - 1) { ix0 = g.w - 1; fx = 0; }
+            const int ix1 = fx ? ix0 + 1 : ix0;
+            const int a00 = sampleGlyph4(f, g, ix0, iy0);
+            const int a10 = fx ? sampleGlyph4(f, g, ix1, iy0) : a00;
+            const int a01 = fy ? sampleGlyph4(f, g, ix0, iy1) : a00;
+            const int a11 = (fx && fy) ? sampleGlyph4(f, g, ix1, iy1) : (fx ? a10 : a01);
+            const uint32_t top = (uint32_t)(a00 * (256 - fx) + a10 * fx);
+            const uint32_t bot = (uint32_t)(a01 * (256 - fx) + a11 * fx);
+            const uint8_t alpha = (uint8_t)(((top * wy0 + bot * wy1) * 17u) >> 16);
+            if (alpha > dst[dx]) dst[dx] = alpha;
+          }
+        }
+      }
+    }
+    return true;
+  }
+  const int base_h = 8 * base;
+  const bool native = (target_h == base_h);
+  const int cw = native ? 5 * base : classicCellW(target_h);
+  const int gap = native ? base : classicGap(target_h);
+  const int step = cw + gap;
+  int total_w = (int)strlen(s) * step - gap;
+  if (total_w < 0) total_w = 0;
+  w = total_w + 2 * pad;
+  h = target_h + 2 * pad;
+  ox = -pad;
+  oy = -pad;
+  if (w <= 0 || h <= 0 || w > max_w || h > max_h) return false;
+  memset(out, 0, (size_t)w * (size_t)h);
+  int x = pad;
+  for (; *s; s++, x += step) {
+    const uint8_t *g = FONT5X7 + (uint8_t)*s * 5;
+    if (native) {
+      for (int bit = 0; bit < 8; bit++) {
+        const uint8_t mask = (uint8_t)(1 << bit);
+        if (!((g[0] | g[1] | g[2] | g[3] | g[4]) & mask)) continue;
+        for (int sy = 0; sy < base; sy++) {
+          uint8_t *dst = out + (bit * base + sy + pad) * w + x;
+          for (int col = 0; col < 5; col++) {
+            if (!(g[col] & mask)) continue;
+            for (int sx = 0; sx < base; sx++) dst[col * base + sx] = 255;
+          }
+        }
+      }
+    } else {
+      for (int dy = 0; dy < target_h; dy++) {
+        const int bit = (dy * 8) / target_h;
+        const uint8_t mask = (uint8_t)(1 << bit);
+        if (!((g[0] | g[1] | g[2] | g[3] | g[4]) & mask)) continue;
+        uint8_t *dst = out + (dy + pad) * w + x;
+        for (int dx = 0; dx < cw; dx++)
+          if (g[(dx * 5) / cw] & mask) dst[dx] = 255;
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace rm

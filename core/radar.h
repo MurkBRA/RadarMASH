@@ -203,12 +203,25 @@ struct Blip {
   int16_t x0, y0, x1, y1;                  // and the icon, rings, label and tag box within these
 };
 
+constexpr int CLOCK_CACHE_W = 240, CLOCK_CACHE_H = 44;  // fits "00:00Z" up to 40 px + 1 px outline pad
+constexpr uint8_t CLOCK_OUTLINE_ALPHA = 128;            // ~50% translucent halo so sweep line stays visible
+struct ClockCache {
+  bool valid = false, outline = false;
+  uint8_t font = 0, size = 0;
+  char text[32] = "";
+  int16_t ox = 0, oy = 0, tw = 0;                       // mask offset from text origin, plus textScaledWidth
+  uint16_t w = 0, h = 0;
+  uint8_t fg[CLOCK_CACHE_W * CLOCK_CACHE_H];
+  uint8_t bg[CLOCK_CACHE_W * CLOCK_CACHE_H];            // 8-neighbour max alpha pre-scaled by CLOCK_OUTLINE_ALPHA
+};
+
 struct ScopeCache {
   uint16_t bg[SCREEN_W * SCREEN_H];        // the still background, ready to copy
   uint16_t bearing[SCREEN_W * SCREEN_H];   // 0..65535 for 0..360 degrees clockwise from up
   uint32_t key = 0;                        // what bg was drawn for
   bool valid = false, bearings_done = false;
   Blip blips[MAX_AIRCRAFT];                // filled in by a frame's first pass (see CellPlan) and used by every strip after it
+  ClockCache clock;                        // pre-rendered clock mask + translucent outline (PSRAM on device)
 };
 
 // Optional: memory for the aircraft silhouettes already drawn, ICON_BYTES each. With fewer kept than there are aircraft

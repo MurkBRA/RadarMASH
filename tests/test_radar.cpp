@@ -883,3 +883,63 @@ TEST(per_page_clocks_and_scaled_sizes_match_strips) {
   }
   setFont(0);
 }
+
+TEST(clock_cache_and_translucent_outline) {
+  std::unique_ptr<ScopeCache> cache(new ScopeCache());
+  auto r = blankRadar();
+  r->cache = cache.get();
+  r->set.rings = false; r->set.sweep = true; r->set.sweep_glow = 0;
+  r->set.labels = false; r->set.trails = false;
+  r->clock_min = 0; r->clock_utc = true;                         // "00:00Z" (widest 6-char clock)
+  // Every font must fit inside CLOCK_CACHE_W x CLOCK_CACHE_H at max size 40 with outline enabled.
+  for (int f = 0; f < FONT_COUNT; f++) {
+    r->set.font = (uint8_t)f;
+    r->set.clocks[0] = ClockCfg{true, 40, 180, 290, 2, 0x8CFFBE, 0x000E08};
+    Pixels w = renderWhole(*r);
+    CHECK(r->cache->clock.valid);
+    CHECK(r->cache->clock.outline);
+    CHECK(strcmp(r->cache->clock.text, "00:00Z") == 0);
+    CHECK(w == renderInBands(*r, 40));
+    CHECK(w == renderInBands(*r, 7));
+  }
+  // Verify translucent outline preserves part of the vertical sweep line instead of punching a black hole.
+  r->set.font = 0;
+  r->clock_min = 12 * 60 + 34; r->clock_utc = false;
+  r->set.clocks[0] = ClockCfg{true, 40, 180, 280, 2, 0xFFFFFF, 0x000000};
+  r->sweep_deg = 180.0f;                                          // straight down x = 179..180
+  Pixels with_clk = renderWhole(*r);
+  r->set.clocks[0].enabled = false;
+  Pixels no_clk = renderWhole(*r);
+  int softened_sweep_px = 0;
+  for (int y = 280; y < 324; y++) {
+    for (int x = 178; x <= 181; x++) {
+      const Color before = no_clk[(size_t)y * SCREEN_W + x];
+      const Color after = with_clk[(size_t)y * SCREEN_W + x];
+      const int g_before = (before >> 5) & 63;
+      const int r_after = (after >> 11) & 31;
+      const int g_after = (after >> 5) & 63;
+      // On outline pixels over a bright sweep pixel (g_before >= 50), green should drop to ~half (~25..38), not 0..10.
+      if (g_before >= 50 && r_after <= 12 && g_after >= 25 && g_after <= 38) softened_sweep_px++;
+    }
+  }
+  CHECK(softened_sweep_px > 0);
+  // Moving clock and changing colour/style must keep exact CellPlan parity across frames.
+  Screen screen;
+  r->set.clocks[0] = ClockCfg{true, 36, 180, 280, 2, 0x8CFFBE, 0x000E08};
+  screen.frame(*r);
+  CHECK(screen.shown == renderWhole(*r));
+  r->set.clocks[0] = ClockCfg{true, 36, 165, 270, 2, 0xFFCC44, 0x102030};
+  screen.frame(*r);
+  CHECK(screen.shown == renderWhole(*r));
+  r->set.clocks[0] = ClockCfg{true, 36, 165, 270, 0, 0x8CFFBE, 0x000E08};
+  screen.frame(*r);
+  CHECK(screen.shown == renderWhole(*r));
+  r->set.clocks[0] = ClockCfg{true, 36, 165, 270, 1, 0x8CFFBE, 0x000E08};
+  screen.frame(*r);
+  CHECK(screen.shown == renderWhole(*r));
+  // Fallback without ScopeCache must still match band rendering.
+  r->cache = nullptr;
+  r->set.clocks[0] = ClockCfg{true, 28, 180, 280, 2, 0x8CFFBE, 0x000E08};
+  CHECK(renderWhole(*r) == renderInBands(*r, 40));
+  setFont(0);
+}

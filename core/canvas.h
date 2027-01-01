@@ -117,6 +117,11 @@ struct Canvas {
   static int textScaledWidth(const char *s, int target_h);
 };
 
+// Rasterize continuously scaled text into an 8-bit alpha mask (0..255/px) with `pad` transparent px on each side.
+// Returns false if empty or larger than max_w x max_h. (ox, oy) offsets mask (0,0) from pen origin (x,y).
+bool rasterizeTextScaledAlpha(const char *s, int target_h, uint8_t *out, int max_w, int max_h,
+                              int &ox, int &oy, int &w, int &h, int pad);
+
 extern int glyph_mode;                // 0 packed font bitmaps, 1 decoded runs (same picture), 2 runs with a 5-bit blend
 extern void *(*glyph_alloc)(size_t);  // where the runs go (PSRAM on the device)
 

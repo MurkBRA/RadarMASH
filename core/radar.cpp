@@ -1018,6 +1018,50 @@ static void drawCard(Canvas &c, const Radar &r, const Aircraft &a, bool at_top, 
   if (row2[0]) c.textCentred(180, y + medium + large + fstep, row2, fsz, COL_LABEL);
 }
 
+static bool ensureClockCache(ClockCache &cc, const char *hm, uint8_t font, int sz, bool outline) {
+  if (cc.valid && cc.font == font && cc.size == (uint8_t)sz && cc.outline == outline && strcmp(cc.text, hm) == 0)
+    return true;
+  int ox = 0, oy = 0, w = 0, h = 0;
+  if (!rasterizeTextScaledAlpha(hm, sz, cc.fg, CLOCK_CACHE_W, CLOCK_CACHE_H, ox, oy, w, h, outline ? 1 : 0)) {
+    cc.valid = false;
+    return false;
+  }
+  if (outline) {
+    for (int y = 0; y < h; y++) {
+      uint8_t *bdst = cc.bg + y * w;
+      for (int x = 0; x < w; x++) {
+        uint8_t m = 0;
+        for (int dy = -1; dy <= 1; dy++) {
+          const int sy = y + dy;
+          if (sy < 0 || sy >= h) continue;
+          const uint8_t *frow = cc.fg + sy * w;
+          for (int dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const int sx = x + dx;
+            if (sx < 0 || sx >= w) continue;
+            if (frow[sx] > m) m = frow[sx];
+          }
+        }
+        bdst[x] = m ? (uint8_t)div255((int)m * CLOCK_OUTLINE_ALPHA) : 0;
+      }
+    }
+  }
+  cc.valid = true;
+  cc.font = font;
+  cc.size = (uint8_t)sz;
+  cc.outline = outline;
+  size_t len = strlen(hm);
+  if (len >= sizeof cc.text) len = sizeof cc.text - 1;
+  memcpy(cc.text, hm, len);
+  cc.text[len] = 0;
+  cc.ox = (int16_t)ox;
+  cc.oy = (int16_t)oy;
+  cc.tw = (int16_t)Canvas::textScaledWidth(hm, sz);
+  cc.w = (uint16_t)w;
+  cc.h = (uint16_t)h;
+  return true;
+}
+
 static void drawClock(Canvas &c, const Radar &r) {
   const ClockCfg &ck = clockFor(r.set, r.page);
   if (!ck.enabled || r.clock_min < 0) return;
@@ -1026,12 +1070,59 @@ static void drawClock(Canvas &c, const Radar &r) {
   formatClockTime(hm, sizeof hm, r.clock_min, r.clock_utc, r.set.time_12h);
   const int sz = clockSizeOf(ck);
   const int cx = clampInt(ck.x, 0, SCREEN_W - 1), cy = clampInt(ck.y, 0, SCREEN_H - 1);
-  const int w = Canvas::textScaledWidth(hm, sz), h = sz;
   const Color fg = rgb24(ck.color), bg = rgb24(ck.bg_color);
+  const bool outline = (ck.style == 2);
+  if (r.cache && ensureClockCache(r.cache->clock, hm, r.set.font, sz, outline)) {
+    const ClockCache &cc = r.cache->clock;
+    if (ck.style == 0) c.blendRect(cx - cc.tw / 2 - 4, cy, cc.tw + 8, sz + 4, bg, 200);
+    const int x0 = cx - cc.tw / 2 + cc.ox;
+    const int y0 = cy + 2 + cc.oy;
+    const int w = cc.w, h = cc.h;
+    uint32_t sum = 0;
+    if (c.record) {
+      sum = mixIn(mixIn(mixIn(mixIn(15, fg), outline ? bg : 0u), (uint32_t)x0), (uint32_t)y0);
+      sum = mixIn(sum, (uint32_t)((sz << 16) | (r.set.font << 8) | ck.style));
+      sum = mixBytes(sum, hm, strlen(hm));
+    }
+    if (c.skip(x0, y0, x0 + w - 1, y0 + h - 1, sum)) return;
+    if (y0 + h <= c.y0 || y0 >= c.y0 + c.rows || x0 + w <= 0 || x0 >= SCREEN_W) return;
+    const int ly0 = y0 < c.y0 ? c.y0 - y0 : 0;
+    const int ly1 = y0 + h > c.y0 + c.rows ? c.y0 + c.rows - y0 : h;
+    const int lx0 = x0 < 0 ? -x0 : 0;
+    const int lx1 = x0 + w > SCREEN_W ? SCREEN_W - x0 : w;
+    if (outline) {
+      for (int ly = ly0; ly < ly1; ly++) {
+        uint16_t *out = c.row(y0 + ly) + x0;
+        const uint8_t *fa_row = cc.fg + ly * w;
+        const uint8_t *ba_row = cc.bg + ly * w;
+        for (int lx = lx0; lx < lx1; lx++) {
+          const int ba = ba_row[lx];
+          const int fa = fa_row[lx];
+          if (!ba && !fa) continue;
+          Color p = out[lx];
+          if (ba) p = mix(p, bg, ba);
+          if (fa) p = fa >= 255 ? fg : mix(p, fg, fa);
+          out[lx] = p;
+        }
+      }
+    } else {
+      for (int ly = ly0; ly < ly1; ly++) {
+        uint16_t *out = c.row(y0 + ly) + x0;
+        const uint8_t *fa_row = cc.fg + ly * w;
+        for (int lx = lx0; lx < lx1; lx++) {
+          const int fa = fa_row[lx];
+          if (!fa) continue;
+          out[lx] = fa >= 255 ? fg : mix(out[lx], fg, fa);
+        }
+      }
+    }
+    return;
+  }
+  const int w = Canvas::textScaledWidth(hm, sz), h = sz;
   if (ck.style == 0) {
     c.blendRect(cx - w / 2 - 4, cy, w + 8, h + 4, bg, 200);
     c.textScaledCentred(cx, cy + 2, hm, sz, fg);
-  } else if (ck.style == 2) {
+  } else if (outline) {
     static const int8_t OFF[8][2] = {{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1}};
     for (int i = 0; i < 8; i++) c.textScaledCentred(cx + OFF[i][0], cy + 2 + OFF[i][1], hm, sz, bg);
     c.textScaledCentred(cx, cy + 2, hm, sz, fg);
