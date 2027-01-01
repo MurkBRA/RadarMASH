@@ -47,6 +47,9 @@ TEST(alert_press_goes_to_look_and_press_again_comes_home) {
   w.found(&far, 1);
   w.tick(r, 1000, true);
   CHECK(w.alerting());
+  CHECK(strncmp(r.alert, "7700 MAYDAY1", 12) == 0 && strstr(r.alert2, "km: toque p/ ver") != nullptr);
+  r.set.lang = Lang::En;
+  w.tick(r, 1200, true);
   CHECK(strncmp(r.alert, "7700 MAYDAY1", 12) == 0 && strstr(r.alert2, "km away") != nullptr);
   r.set.units = Units::Imperial;                             // the same notice in miles
   w.tick(r, 1500, true);
@@ -60,6 +63,9 @@ TEST(alert_press_goes_to_look_and_press_again_comes_home) {
   CHECK(w.away);
   w.tick(r, 2100, true);
   CHECK(strstr(r.alert2, "home") != nullptr);
+  r.set.lang = Lang::PtBr;
+  w.tick(r, 2150, true);
+  CHECK(strstr(r.alert2, "toque para voltar") != nullptr);
   r.tick(2200);
   CHECK((r.selected) == (0));                           // held on it: no cycling away
 
