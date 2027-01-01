@@ -854,6 +854,7 @@ TEST(per_page_clocks_and_scaled_sizes_match_strips) {
   for (int pg = 0; pg < 4; pg++) {
     r->page = (uint8_t)pg;
     r->tick(1000u + (uint32_t)pg * 100u);
+    r->prepare();
     Pixels whole = renderWhole(*r);
     CHECK(whole == renderInBands(*r, 40));
     CHECK(whole == renderInBands(*r, 7));
