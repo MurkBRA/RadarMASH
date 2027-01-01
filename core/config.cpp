@@ -115,7 +115,7 @@ bool configFromJson(const char *text, size_t len, Config &c) {
 
   if (getNum(root, "range_km", 5, 400, d)) c.range_km = (float)d;
   getBool(root, "live", c.live);
-  if (getNum(root, "refresh_s", 2, 300, d)) c.refresh_s = (uint16_t)d;
+  if (getNum(root, "refresh_s", 1, 300, d)) c.refresh_s = (uint16_t)d;
   getBool(root, "include_ground", c.include_ground);
   getBool(root, "verify_certs", c.verify_certs);
   getBool(root, "utc_auto", c.utc_auto);

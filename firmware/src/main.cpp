@@ -52,9 +52,9 @@
 #include "secrets.h"                                 // optional: Wi-Fi details for a development build
 #endif
 
-#define FW_VERSION "0.5.0-dev"
+#define FW_VERSION "0.5.0-murk.1"
 // Map and data servers ask programs to say who they are and where to find them.
-#define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/jamielovelock/RadarMASH)"
+#define USER_AGENT "RadarMASH/" FW_VERSION " (+https://github.com/MurkBRA/RadarMASH)"
 
 extern "C" bool verifyRollbackLater() { return true; }   // stop the Arduino core confirming the image for us
 
@@ -445,15 +445,7 @@ static bool httpsGet(const String &url, String &body) {
   return ok;
 }
 
-static void pollFeed() {
-  double lat, lon; int nm, limit;
-  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); }
-  String url, url_before;
-  { Lock lock; url = url_before = feed_url; }
-  url.replace("{lat}", String(lat, 4)); url.replace("{lon}", String(lon, 4)); url.replace("{nm}", String(nm));
-  String body;
-  int n = httpsGet(url, body) ? parseAircraft(body.c_str(), body.length(), lat, lon, include_ground, fresh, limit) : -1;
-  body = String();
+static void applyParsedFeed(int n, double lat, double lon, const String &url_before) {
   Lock lock;
   if (radar.home_lat != lat || radar.home_lon != lon) return;   // the scope moved while this was being fetched: wrong sky
   if (n < 0) {
@@ -477,6 +469,209 @@ static void pollFeed() {
     if (radar.set.visitors) visitors.check(radar, visitor_types, radar.set.visitor_heli, millis());
   }
   feed_count = n; feed_ok_ms = millis(); feed_failing = 0;
+}
+
+static bool isSseUrl(const String &url) {
+  return url.startsWith("http://") && url.indexOf("/stream") >= 0;
+}
+static String substituteFeedUrl(const String &tmpl, double lat, double lon, int nm, int every_s, bool add_interval) {
+  String url = tmpl;
+  url.replace("{lat}", String(lat, 4)); url.replace("{lon}", String(lon, 4)); url.replace("{nm}", String(nm));
+  if (add_interval && url.indexOf("interval=") < 0) {
+    url += (url.indexOf('?') >= 0 ? "&interval=" : "?interval=") + String(constrain(every_s, 1, 30));
+  }
+  return url;
+}
+static String fallbackPollUrl(const String &sse_tmpl) {
+  String fb = sse_tmpl;
+  int p = fb.indexOf("/v2/stream/");
+  if (p < 0) return String();
+  fb.replace("/v2/stream/", "/v2/point/");
+  int q = fb.indexOf('?');
+  if (q >= 0) fb.remove(q);
+  return fb;
+}
+
+static void pollFeedUrl(const String &url_tmpl) {
+  double lat, lon; int nm, limit; bool ground;
+  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); ground = include_ground; }
+  String url = substituteFeedUrl(url_tmpl, lat, lon, nm, refresh_s, false);
+  String body;
+  int n = httpsGet(url, body) ? parseAircraft(body.c_str(), body.length(), lat, lon, ground, fresh, limit) : -1;
+  body = String();
+  applyParsedFeed(n, lat, lon, url_tmpl);
+}
+
+static void pollFeed() {
+  String url_before;
+  { Lock lock; url_before = feed_url; }
+  pollFeedUrl(url_before);
+}
+
+// ---- persistent plain-HTTP SSE reader (LAN proxy streaming, zero extra TLS/library RAM) ----
+static WiFiClient sse_client;
+static bool sse_active = false, sse_chunked = false, sse_chunk_need_crlf = false, sse_skip_line = false;
+static int sse_chunk_left = 0;
+static uint32_t sse_last_rx_ms = 0, sse_retry_at_ms = 0, sse_events = 0;
+static char *sse_line = nullptr;
+static size_t sse_line_cap = 0, sse_line_len = 0;
+static char sse_hdr[256];
+static size_t sse_hdr_len = 0;
+static String sse_cur_url = "";
+static double sse_lat = 0, sse_lon = 0;
+static int sse_nm = 0, sse_refresh_s = 0, sse_limit = 0;
+static bool sse_ground = false, feed_is_sse = false;
+
+static void closeSse() {
+  if (sse_client.connected()) sse_client.stop();
+  sse_active = false; sse_chunked = false; sse_chunk_need_crlf = false; sse_skip_line = false;
+  sse_chunk_left = 0; sse_line_len = 0; sse_hdr_len = 0;
+  sse_cur_url = "";
+  Lock lock; feed_is_sse = false;
+}
+
+static bool parseHttpUrl(const String &url, String &host, uint16_t &port, String &path) {
+  if (!url.startsWith("http://")) return false;
+  int start = 7;
+  int slash = url.indexOf('/', start);
+  String authority = slash < 0 ? url.substring(start) : url.substring(start, slash);
+  path = slash < 0 ? "/" : url.substring(slash);
+  int colon = authority.indexOf(':');
+  if (colon >= 0) {
+    host = authority.substring(0, colon);
+    long p = authority.substring(colon + 1).toInt();
+    if (p <= 0 || p > 65535) return false;
+    port = (uint16_t)p;
+  } else {
+    host = authority; port = 80;
+  }
+  return host.length() > 0;
+}
+
+static bool sseReadLineTimeout(char *buf, size_t cap, uint32_t deadline_ms) {
+  size_t len = 0;
+  while ((int32_t)(millis() - deadline_ms) < 0) {
+    if (!sse_client.connected() && !sse_client.available()) return false;
+    while (sse_client.available()) {
+      int ch = sse_client.read();
+      if (ch < 0) break;
+      if (ch == '\r') continue;
+      if (ch == '\n') { buf[len] = 0; return true; }
+      if (len + 1 < cap) buf[len++] = (char)ch;
+    }
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  return false;
+}
+
+static bool openSse(const String &url_tmpl) {
+  closeSse();
+  if (!sse_line || !sse_line_cap) return false;
+  double lat, lon; int nm, limit, every; bool ground;
+  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; }
+  String full = substituteFeedUrl(url_tmpl, lat, lon, nm, every, true);
+  String host, path; uint16_t port = 80;
+  if (!parseHttpUrl(full, host, port, path)) return false;
+  sse_client.setTimeout(1000);
+  if (!sse_client.connect(host.c_str(), port, 4000)) {
+    fail_code = -1; fail_ms = millis() | 1;
+    Lock lock; feed_errors++;
+    return false;
+  }
+  sse_client.setNoDelay(true);
+  String req = "GET " + path + " HTTP/1.1\r\nHost: " + host + (port != 80 ? ":" + String(port) : "") +
+               "\r\nAccept: text/event-stream\r\nCache-Control: no-cache\r\nUser-Agent: " USER_AGENT "\r\nConnection: close\r\n\r\n";
+  if (sse_client.print(req) == 0) { closeSse(); fail_code = -2; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
+  uint32_t deadline = millis() + 4000UL;
+  if (!sseReadLineTimeout(sse_hdr, sizeof sse_hdr, deadline)) { closeSse(); fail_code = -3; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
+  String status_line(sse_hdr);
+  if (status_line.indexOf(" 200 ") < 0) {
+    int sp = status_line.indexOf(' ');
+    fail_code = sp > 0 ? status_line.substring(sp + 1).toInt() : -4;
+    fail_ms = millis() | 1;
+    closeSse();
+    Lock lock; feed_errors++;
+    return false;
+  }
+  bool is_event_stream = false, chunked = false;
+  while (true) {
+    if (!sseReadLineTimeout(sse_hdr, sizeof sse_hdr, deadline)) { closeSse(); fail_code = -5; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
+    if (!sse_hdr[0]) break;
+    String h(sse_hdr);
+    h.toLowerCase();
+    if (h.startsWith("content-type:") && h.indexOf("text/event-stream") >= 0) is_event_stream = true;
+    if (h.startsWith("transfer-encoding:") && h.indexOf("chunked") >= 0) chunked = true;
+  }
+  if (!is_event_stream) { closeSse(); fail_code = -6; fail_ms = millis() | 1; Lock lock; feed_errors++; return false; }
+  sse_cur_url = url_tmpl; sse_lat = lat; sse_lon = lon; sse_nm = nm; sse_refresh_s = every; sse_limit = limit; sse_ground = ground;
+  sse_chunked = chunked; sse_chunk_left = 0; sse_chunk_need_crlf = false; sse_skip_line = false;
+  sse_line_len = 0; sse_hdr_len = 0; sse_last_rx_ms = millis(); sse_active = true;
+  Lock lock; feed_is_sse = true;
+  return true;
+}
+
+static void sseConsumeLine() {
+  if (sse_skip_line) { sse_skip_line = false; sse_line_len = 0; return; }
+  sse_line[sse_line_len] = 0;
+  if (strncmp(sse_line, "data:", 5) == 0) {
+    const char *p = sse_line + 5;
+    if (*p == ' ') p++;
+    size_t plen = strlen(p);
+    if (plen > 2 && *p == '{') {
+      int n = parseAircraft(p, plen, sse_lat, sse_lon, sse_ground, fresh, sse_limit);
+      if (n >= 0) {
+        applyParsedFeed(n, sse_lat, sse_lon, sse_cur_url);
+        Lock lock; sse_events++;
+      }
+    }
+  }
+  sse_line_len = 0;
+}
+
+static void sseConsumeByte(uint8_t b) {
+  if (b == '\r') return;
+  if (b == '\n') { sseConsumeLine(); return; }
+  if (sse_skip_line) return;
+  if (sse_line_len + 1 < sse_line_cap) sse_line[sse_line_len++] = (char)b;
+  else sse_skip_line = true;
+}
+
+// Returns 1 while healthy, 0 on network disconnect/timeout (backoff before retry), -1 if settings changed (reconnect right away).
+static int tickSse(const String &url_now) {
+  double lat, lon; int nm, limit, every; bool ground;
+  { Lock lock; lat = radar.home_lat; lon = radar.home_lon; nm = feedRadiusNm(radar.feedRangeKm()); limit = constrain((int)radar.set.max_aircraft, 1, MAX_AIRCRAFT); every = constrain(refresh_s, 1, 30); ground = include_ground; }
+  if (url_now != sse_cur_url || lat != sse_lat || lon != sse_lon || nm != sse_nm || every != sse_refresh_s || limit != sse_limit || ground != sse_ground) return -1;
+  uint32_t rx_budget = millis() + 250UL;
+  while (sse_client.available() && (int32_t)(millis() - rx_budget) < 0) {
+    int ch = sse_client.read();
+    if (ch < 0) break;
+    sse_last_rx_ms = millis();
+    if (!sse_chunked) { sseConsumeByte((uint8_t)ch); continue; }
+    if (sse_chunk_need_crlf) {
+      if (ch == '\n') { sse_chunk_need_crlf = false; sse_chunk_left = 0; sse_hdr_len = 0; }
+      continue;
+    }
+    if (sse_chunk_left == 0) {
+      if (ch == '\r') continue;
+      if (ch == '\n') {
+        sse_hdr[sse_hdr_len] = 0;
+        unsigned long sz = strtoul(sse_hdr, nullptr, 16);
+        sse_hdr_len = 0;
+        if (sz == 0 || sz > 262144UL) return 0;       // clean EOF or invalid chunk size
+        sse_chunk_left = (int)sz;
+      } else if (sse_hdr_len + 1 < sizeof sse_hdr) sse_hdr[sse_hdr_len++] = (char)ch;
+      continue;
+    }
+    sseConsumeByte((uint8_t)ch);
+    if (--sse_chunk_left == 0) sse_chunk_need_crlf = true;
+  }
+  uint32_t max_quiet_ms = max<uint32_t>(12000UL, (uint32_t)sse_refresh_s * 4000UL);
+  if ((!sse_client.connected() && !sse_client.available()) || millis() - sse_last_rx_ms > max_quiet_ms) {
+    fail_code = -7; fail_ms = millis() | 1;
+    Lock lock; feed_errors++;
+    return 0;
+  }
+  return 1;
 }
 
 struct AirportEntry { char icao[5], iata[5]; double lat, lon; };
@@ -946,13 +1141,55 @@ static void feedTask(void *) {
   fresh = (Aircraft *)heap_caps_malloc(sizeof(Aircraft) * MAX_AIRCRAFT, psramOk() ? MALLOC_CAP_SPIRAM : MALLOC_CAP_DEFAULT);
   for (int i = 0; fresh && i < MAX_AIRCRAFT; i++) new (&fresh[i]) Aircraft();
   route_cache = (RouteEntry *)heap_caps_calloc(ROUTES_KEPT, sizeof(RouteEntry), psramOk() ? MALLOC_CAP_SPIRAM : MALLOC_CAP_DEFAULT);
+  sse_line_cap = psramOk() ? 131072 : 24576;
+  sse_line = (char *)heap_caps_malloc(sse_line_cap, psramOk() ? MALLOC_CAP_SPIRAM : MALLOC_CAP_DEFAULT);
+  uint32_t aux_last_ms = 0, route_last_ms = 0, fb_last_ms = 0;
   for (;;) {
     uint32_t began = millis();
-    if (link_wanted) { closeLink(); vTaskDelay(pdMS_TO_TICKS(100)); continue; }
-    updateMap(); fetchOneLogo();                             // these can work from the kept copies before Wi-Fi is up
-    if (WiFi.status() == WL_CONNECTED) { lookupZone(); watchWorld(); }
-    if (fresh && route_cache && live_mode && WiFi.status() == WL_CONNECTED) { pollFeed(); lookupRoutes(); }
-    uint32_t every = (uint32_t)constrain(refresh_s, 2, 300) * 1000UL, took = millis() - began;
+    if (link_wanted) { closeSse(); closeLink(); vTaskDelay(pdMS_TO_TICKS(100)); continue; }
+    if (fresh && route_cache && live_mode && WiFi.status() == WL_CONNECTED) {
+      String url_now;
+      { Lock lock; url_now = feed_url; }
+      if (isSseUrl(url_now)) {
+        if (!aux_last_ms || millis() - aux_last_ms >= 5000UL) {
+          updateMap(); fetchOneLogo(); lookupZone(); watchWorld(); aux_last_ms = millis();
+        }
+        if (!route_last_ms || millis() - route_last_ms >= 3000UL) {
+          lookupRoutes(); route_last_ms = millis();
+        }
+        if (!sse_active && (int32_t)(millis() - sse_retry_at_ms) >= 0) {
+          if (!openSse(url_now)) {
+            String fb = fallbackPollUrl(url_now);
+            if (fb.length()) { pollFeedUrl(fb); fb_last_ms = millis(); }
+            sse_retry_at_ms = millis() + (uint32_t)constrain(refresh_s, 3, 10) * 1000UL;
+          }
+        }
+        if (sse_active) {
+          int st = tickSse(url_now);
+          if (st == 1) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+          closeSse();
+          sse_retry_at_ms = st < 0 ? millis() : millis() + (uint32_t)constrain(refresh_s, 2, 10) * 1000UL;
+          if (st < 0) continue;
+        }
+        uint32_t every = (uint32_t)constrain(refresh_s, 1, 300) * 1000UL;
+        if (!fb_last_ms || millis() - fb_last_ms >= every) {
+          String fb = fallbackPollUrl(url_now);
+          if (fb.length()) pollFeedUrl(fb);
+          fb_last_ms = millis();
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+        continue;
+      }
+      closeSse();
+      updateMap(); fetchOneLogo();
+      lookupZone(); watchWorld();
+      pollFeed(); lookupRoutes();
+    } else {
+      closeSse();
+      updateMap(); fetchOneLogo();                             // these can work from the kept copies before Wi-Fi is up
+      if (WiFi.status() == WL_CONNECTED) { lookupZone(); watchWorld(); }
+    }
+    uint32_t every = (uint32_t)constrain(refresh_s, 1, 300) * 1000UL, took = millis() - began;
     if (!live_mode || every > 30000 || WiFi.status() != WL_CONNECTED) closeLink();    // not worth the memory
     uint32_t rest = took < every ? every - took : 200;
     for (uint32_t from = millis(); millis() - from < rest && !link_wanted; ) vTaskDelay(pdMS_TO_TICKS(min<uint32_t>(100, rest)));
@@ -1620,7 +1857,7 @@ static void hStatus() {
   j += ",\"running\":\"" + String(running_p->label) + "\",\"running_state\":" + String(runningState());
   j += ",\"boot\":\"" + String(b ? b->label : "?") + "\",\"other\":\"" + String(other_p ? other_p->label : "none") + "\",\"arm_err\":" + String((int)arm_err);
   j += ",\"frame_ms\":" + String(frame_ms) + ",\"frames\":" + String(frames) + ",\"brightness\":" + String(brightness);
-  j += ",\"feed_count\":" + String(feed_count) + ",\"feed_errors\":" + String(feed_errors) + ",\"lookups\":" + String(lookups) + ",\"second_opinions\":" + String(second_opinions) + ",\"routes_rejected\":" + String(routes_rejected);
+  j += ",\"feed_count\":" + String(feed_count) + ",\"feed_errors\":" + String(feed_errors) + ",\"feed_mode\":\"" + String(feed_is_sse ? "sse" : "poll") + "\",\"stream_active\":" + String(feed_is_sse ? "true" : "false") + ",\"feed_events\":" + String(sse_events) + ",\"lookups\":" + String(lookups) + ",\"second_opinions\":" + String(second_opinions) + ",\"routes_rejected\":" + String(routes_rejected);
   j += ",\"home_set\":" + String(cfg.home_set ? "true" : "false") + ",\"wifi_saved\":" + String(known.count ? "true" : "false");
   j += ",\"wifi\":\"" + String(WiFi.status() == WL_CONNECTED ? net_esc : "") + "\",\"portal\":" + String(portal ? "true" : "false") + ",\"ap\":\"" + String(ap_name) + "\"";
   j += ",\"map\":" + String(radar.map ? "true" : "false") + ",\"map_zoom\":" + String(map_front ? map_front->zoom : -1);

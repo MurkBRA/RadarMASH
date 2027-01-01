@@ -55,7 +55,7 @@ TEST(config_changes_only_what_is_sent) {
 TEST(config_clamps_and_ignores_nonsense) {
   Config c;
   CHECK(load(c, "{\"brightness\":0,\"refresh_s\":0,\"max_aircraft\":9999,\"map_brightness\":-5,\"map_style\":7,\"range_km\":1e9}"));
-  CHECK(c.brightness == 1 && c.refresh_s == 2 && c.set.max_aircraft == MAX_AIRCRAFT && c.set.map_brightness == 0);
+  CHECK(c.brightness == 1 && c.refresh_s == 1 && c.set.max_aircraft == MAX_AIRCRAFT && c.set.map_brightness == 0);
   CHECK((int)c.set.map_style == (int)MapStyle::Count - 1 && c.range_km == 400);
   Config d;
   CHECK(load(d, "{\"brightness\":\"bright\",\"sweep\":1,\"refresh_s\":null,\"live\":\"yes\",\"range_km\":[40]}"));   // wrong types: left alone
@@ -88,6 +88,10 @@ TEST(config_only_accepts_real_web_addresses) {
   CHECK(load(c, "{\"map_url\":\"http://tiles.local/{z}/{x}/{y}.png\",\"map_credit\":\"A very long credit line that will not fit\"}"));
   CHECK(strcmp(c.map_url, "http://tiles.local/{z}/{x}/{y}.png") == 0);
   CHECK(strlen(c.map_credit) == sizeof c.map_credit - 1);
+  CHECK(load(c, "{\"feed_url\":\"http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}\",\"refresh_s\":1}"));
+  CHECK(strcmp(c.feed_url, "http://192.168.1.20:8095/v2/stream/{lat}/{lon}/{nm}") == 0 && c.refresh_s == 1);
+  CHECK(load(c, "{\"feed_url\":\"http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}\"}"));
+  CHECK(strcmp(c.feed_url, "http://192.168.1.20:8095/v2/point/{lat}/{lon}/{nm}") == 0);
 }
 
 TEST(config_sweep_speed_and_map_detail) {
