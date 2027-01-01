@@ -55,7 +55,8 @@ TEST(config_changes_only_what_is_sent) {
 TEST(config_clamps_and_ignores_nonsense) {
   Config c;
   CHECK(load(c, "{\"brightness\":0,\"refresh_s\":0,\"max_aircraft\":9999,\"map_brightness\":-5,\"map_style\":7,\"range_km\":1e9}"));
-  CHECK(c.brightness == 1 && c.refresh_s == 1 && c.set.max_aircraft == MAX_AIRCRAFT && c.set.map_brightness == 0);
+  CHECK(c.brightness == 0 && c.refresh_s == 1 && c.set.max_aircraft == MAX_AIRCRAFT && c.set.map_brightness == 0);
+  CHECK(load(c, "{\"brightness\":-5}") && c.brightness == 0);
   CHECK((int)c.set.map_style == (int)MapStyle::Count - 1 && c.range_km == 400);
   Config d;
   CHECK(load(d, "{\"brightness\":\"bright\",\"sweep\":1,\"refresh_s\":null,\"live\":\"yes\",\"range_km\":[40]}"));   // wrong types: left alone

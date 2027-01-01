@@ -29,7 +29,7 @@ struct Config {
   char map_key[97];                   // optional API key replacing {key} in map_url (never sent back out to web pages)
   char map_credit[28];
   char logo_url[128];                 // where airline logos come from, with {icao} in it; empty (the default) for none
-  char weather_url[384];              // weather API URL template with {lat}, {lon}, optional {key}
+  char weather_url[416];              // weather API URL template with {lat}, {lon}, optional {key}
   char weather_format[16];            // "open-meteo" (default) or "openweather"
   char weather_auth[16];              // "none", "x-api-key", "bearer", "query"
   char weather_key[97];               // optional API key for weather_url (never sent back out to web pages)

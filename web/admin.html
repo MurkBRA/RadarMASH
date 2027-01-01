@@ -882,7 +882,7 @@
             </select>
           </label>
           <label class="field full">URL (use <code>{lat}</code>, <code>{lon}</code> e opcional <code>{key}</code>)
-            <input type="text" id="wxurl" maxlength="380" spellcheck="false" placeholder="https://api.open-meteo.com/v1/forecast?...">
+            <input type="text" id="wxurl" maxlength="415" spellcheck="false" placeholder="https://api.open-meteo.com/v1/forecast?...">
           </label>
           <label class="field">Autenticação / Token
             <select id="wxauth">
@@ -1692,7 +1692,7 @@ function openWxForm(p) {
 }
 function submitWx(activate) {
   const name = $('#wxname').value.trim(), fmt = $('#wxfmt').value, url = $('#wxurl').value.trim(), auth = $('#wxauth').value, token = $('#wxkey').value;
-  if (!name || !/^https?:\/\/\S+$/.test(url) || url.length > 380) { $('#wxmsg').textContent = 'Informe nome e URL http(s) válidos (máx. 380 caracteres).'; return; }
+  if (!name || !/^https?:\/\/\S+$/.test(url) || url.length > 415) { $('#wxmsg').textContent = 'Informe nome e URL http(s) válidos (máx. 415 caracteres).'; return; }
   if (!validateSecret(token)) { $('#wxmsg').textContent = 'Token inválido.'; return; }
   if (!$('#wxname').disabled) {
     const arr = loadList('radarmash-wx');

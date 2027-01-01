@@ -89,7 +89,8 @@ static Button button;
 static char api_key_now[25] = "";                   // the control key in force (a copy of the setting; empty for none)
 static char visitor_types[96] = "";
 static char watchlist_cfg[160] = "";
-static char weather_url_cfg[384] = "";
+static char weather_url_cfg[416] = "";
+static char hostname_cfg[32] = "radarmash";
 static char weather_format_cfg[16] = "open-meteo";
 static char weather_auth_cfg[16] = "none";
 static char weather_key_cfg[97] = "";
@@ -911,7 +912,7 @@ static double zone_lat = 0, zone_lon = 0, zone_for_lat = 1e9, zone_for_lon = 1e9
 static int weather_fetches = 0;
 static void lookupZone() {
   bool want; double lat, lon; uint32_t wh;
-  char wurl[384], wfmt[16], wauth[16], wkey[97];
+  char wurl[416], wfmt[16], wauth[16], wkey[97];
   {
     Lock lock;
     want = zone_wanted; lat = zone_lat; lon = zone_lon; wh = weather_cfg_hash;
@@ -1658,7 +1659,7 @@ static void wifiTick(uint32_t now) {
     }
     wifi_lost_since = 0;
     if (!mdns_up) {
-      mdns_up = MDNS.begin(cfg.hostname[0] ? cfg.hostname : "radarmash");
+      mdns_up = MDNS.begin(hostname_cfg[0] ? hostname_cfg : "radarmash");
       configTime(0, 0, ntp_primary_cfg[0] ? ntp_primary_cfg : "pool.ntp.org", ntp_secondary_cfg[0] ? ntp_secondary_cfg : nullptr);
       ntp_reconfig_needed = false;
     } else if (ntp_reconfig_needed) {
@@ -1926,6 +1927,7 @@ static void applyConfig() {                         // caller holds the lock (or
   snprintf(visitor_types, sizeof visitor_types, "%s", cfg.visitor_types);
   snprintf(watchlist_cfg, sizeof watchlist_cfg, "%s", cfg.watchlist);
   snprintf(weather_url_cfg, sizeof weather_url_cfg, "%s", cfg.weather_url);
+  snprintf(hostname_cfg, sizeof hostname_cfg, "%s", cfg.hostname[0] ? cfg.hostname : "radarmash");
   snprintf(weather_format_cfg, sizeof weather_format_cfg, "%s", cfg.weather_format);
   snprintf(weather_auth_cfg, sizeof weather_auth_cfg, "%s", cfg.weather_auth);
   snprintf(weather_key_cfg, sizeof weather_key_cfg, "%s", cfg.weather_key);
@@ -2127,7 +2129,7 @@ static void hStatus() {
   j += ",\"time_set\":" + String(time(nullptr) > 1700000000 ? "true" : "false") + ",\"verify_certs\":" + String(verify_certs ? "true" : "false");
   j += ",\"ntp_state\":\"" + String(WiFi.status() != WL_CONNECTED ? "offline" : time(nullptr) > 1700000000 ? "synced" : "syncing") +
        "\",\"ntp_last_sync\":" + String((long)ntp_last_sync) + ",\"ntp_primary\":\"" + String(ntp_primary_cfg) + "\",\"ntp_secondary\":\"" + String(ntp_secondary_cfg) + "\"";
-  j += ",\"weather_key_set\":" + String(weather_key_cfg[0] ? "true" : "false") + ",\"hostname\":\"" + String(cfg.hostname) + "\"";
+  j += ",\"weather_key_set\":" + String(weather_key_cfg[0] ? "true" : "false") + ",\"hostname\":\"" + String(hostname_cfg) + "\"";
   j += ",\"rain_ready\":" + String(rain_path[0] ? "true" : "false") + ",\"rain_ts\":" + String((long)rain_ts) + ",\"sleeping\":" + String(displaySleeping() ? "true" : "false");
   j += ",\"ota_auto_check\":" + String(ota_auto_check_cfg ? "true" : "false") + ",\"ota_update_avail\":" + String(ota_update_avail ? "true" : "false") +
        ",\"ota_latest\":\"" + String(ota_latest) + "\",\"ota_check_status\":\"" + String(ota_check_status) + "\",\"ota_release_url\":\"" + String(ota_release_url) + "\"";
@@ -2380,7 +2382,7 @@ void setup() {
   panelInit(cold);
 
   WiFi.mode(WIFI_STA);
-  WiFi.setHostname(cfg.hostname[0] ? cfg.hostname : "radarmash");
+  WiFi.setHostname(hostname_cfg[0] ? hostname_cfg : "radarmash");
   uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);                         // (WiFi.macAddress() reads zeros this early)
   snprintf(ap_name, sizeof ap_name, "RadarMASH-%02X%02X", mac[4], mac[5]);

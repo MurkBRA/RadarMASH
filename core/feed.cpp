@@ -108,7 +108,7 @@ int parseAircraft(const char *text, size_t len, double home_lat, double home_lon
     char sq[8];
     if (str(item, "squawk", sq, sizeof sq) && strlen(sq) == 4 && strspn(sq, "01234567") == 4) memcpy(a.squawk, sq, 5);
     if (!str(item, "flight", a.callsign, sizeof a.callsign)) {
-      if (a.reg[0]) snprintf(a.callsign, sizeof a.callsign, "%s", a.reg);
+      if (a.reg[0]) snprintf(a.callsign, sizeof a.callsign, "%.8s", a.reg);
       else snprintf(a.callsign, sizeof a.callsign, "%s", a.hex);
     }
     airlineFromCallsign(a.callsign, a.airline_icao);

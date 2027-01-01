@@ -137,7 +137,7 @@ static void getBool(json::Span obj, const char *key, bool &out) {
 // A web address is only accepted if it is plainly one, and fits.
 static void getUrl(json::Span obj, const char *key, char *out, size_t n) {
   json::Span v;
-  char buf[420];
+  char buf[448];
   if (!json::member(obj, key, v) || !json::string(v, buf, sizeof buf)) return;
   size_t len = strlen(buf);
   if (len >= n || (strncmp(buf, "https://", 8) != 0 && strncmp(buf, "http://", 7) != 0) || strchr(buf, ' ')) return;
