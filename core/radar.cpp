@@ -887,7 +887,7 @@ static void fmt03(char *out, int v) {
   *out = 0;
 }
 
-HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const Blip &b, bool sel, const int16_t *tag, const Logo *logo) {
+HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const Blip &b, bool sel, const int16_t *tag, const Logo *logo, bool allow_label = true) {
   // Drawing only what changed: pass over an aircraft that has nothing in the cells this strip needs.
   uint32_t t = CYCLES();                                             // speed test: where strip time goes
   auto lap = [&](uint32_t &acc) { const uint32_t n = CYCLES(); if (!c.record) acc += n - t; t = n; };
@@ -917,7 +917,7 @@ HOT static void drawAircraft(Canvas &c, const Radar &r, const Aircraft &a, const
     drawTag(c, set, a, tag[0], tag[1], tag[2], tag[3], logo);
     return;
   }
-  if (!set.labels && !sel) return;
+  if ((!set.labels || !allow_label) && !sel) return;
   if (!sel && set.label_limit == 1) return;
   const int h2 = lineHeight(2);
   if (a.label_slot >= 2) {                                           // moved away from its aircraft: a short tick ties them together
@@ -1100,20 +1100,13 @@ HOT void Radar::draw(Canvas &c) const {
   };
   const int16_t tag[4] = {tag_x_, tag_y_, tag_w_, tag_h_};
   int labels_drawn = 0;
-  Settings limited = set;
-  Radar copy = *this;
   for (int i = 0; i < count; i++) {
     if (i == selected) continue;
     const Blip &b = blip(i);
     if (!b.shown) continue;
-    if (set.label_limit > 1 && labels_drawn >= (int)set.label_limit) {
-      limited.labels = false;
-      copy.set = limited;
-      drawAircraft(c, copy, ac[i], b, false, tag, nullptr);
-    } else {
-      drawAircraft(c, *this, ac[i], b, false, tag, nullptr);
-      if (set.labels && set.label_limit != 1) labels_drawn++;
-    }
+    const bool allow_lbl = !(set.label_limit > 1 && labels_drawn >= (int)set.label_limit);
+    drawAircraft(c, *this, ac[i], b, false, tag, nullptr, allow_lbl);
+    if (allow_lbl && set.labels && set.label_limit != 1) labels_drawn++;
   }
   c.disc(CENTRE, CENTRE, 2.5f, COL_SWEEP);
   drawClock(c, *this);
